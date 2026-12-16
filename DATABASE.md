@@ -1,0 +1,174 @@
+# Database Guide 🗄️
+
+Everything about this project's database is here. Commands for running the project are in [README.md](README.md).
+
+## Overview
+
+| Item          | Value |
+|---------------|-------|
+| Database      | MySQL 8.4 (Docker container `brewhaven-mysql`) |
+| Host / Port   | `127.0.0.1:3309` (port 3309 on your Mac → port 3306 in the container) |
+| Database name | `coffee2` |
+| User / Password | `coffee2` / `coffee2` |
+| Root password | `rootpass` |
+| Data storage  | Docker volume `mysql_data` (data survives container restarts) |
+| Python driver | `mysql-connector-python` |
+
+The port is bound to `127.0.0.1` only, so other computers on the network cannot connect to it.
+
+> ⚠️ These passwords are for local development only. Never use them in production.
+
+## Connecting to the database
+
+```bash
+# If the mysql client is installed on your Mac
+mysql -h127.0.0.1 -P3309 -ucoffee2 -pcoffee2 coffee2
+
+# If it isn't, use the client inside the container
+docker exec -it brewhaven-mysql mysql -ucoffee2 -pcoffee2 coffee2
+
+# As root (for permissions, creating users, etc.)
+docker exec -it brewhaven-mysql mysql -uroot -prootpass
+```
+
+GUI tools (TablePlus, DBeaver, MySQL Workbench) work too: use the host, port, user and password above.
+
+## Table: `menu_item`
+
+The schema is defined in `init.sql`.
+
+| Column        | Type           | Default             | Rule |
+|---------------|----------------|---------------------|------|
+| `id`          | `INT`          | auto increment      | Primary key |
+| `name`        | `VARCHAR(100)` | —                   | Required |
+| `category`    | `ENUM`         | —                   | `coffee`, `cold_brew`, `chai`, `bakery`, `sandwich` |
+| `price`       | `DECIMAL(5,2)` | —                   | Max `999.99` |
+| `size`        | `ENUM`         | —                   | `small`, `medium`, `large`, `extra_large` |
+| `is_vegan`    | `BOOLEAN`      | `TRUE`              | Required |
+| `caffeine_mg` | `INT`          | `0`                 | Required |
+| `created`     | `TIMESTAMP`    | `CURRENT_TIMESTAMP` | Set automatically when the row is created |
+
+Every column is `NOT NULL`.
+
+**Validation happens in two places.** `app/schemas.py` has the same rules, so bad data is stopped at the
+API (with a 422 error), and if it ever reaches the database, MySQL rejects it as well.
+If you change the ENUM values, change them in **both** places: `init.sql` and `schemas.py`.
+
+**Prices use `DECIMAL`, not `FLOAT`.** Floats get money wrong
+(`0.1 + 0.2 = 0.30000000000000004`). The Python side uses `Decimal` too.
+
+### Starter data
+
+When the database is created for the first time, `init.sql` inserts these 6 items:
+
+| Name              | Category  | Price  | Size   | Vegan | Caffeine (mg) |
+|-------------------|-----------|--------|--------|-------|---------------|
+| Espresso          | coffee    | 140.00 | small  | ✅    | 130 |
+| Cappuccino        | coffee    | 190.00 | medium | ❌    | 75  |
+| Jaggery Cold Brew | cold_brew | 210.00 | large  | ✅    | 200 |
+| Masala Chai       | chai      | 80.00  | small  | ❌    | 50  |
+| Butter Croissant  | bakery    | 120.00 | medium | ❌    | 0   |
+| Paneer Sandwich   | sandwich  | 180.00 | medium | ❌    | 0   |
+
+## When does `init.sql` run?
+
+`init.sql` runs **only once**: the first time the container starts with an empty `mysql_data` volume.
+If you edit `init.sql` later, the change has no effect until you reset the database.
+
+## Resetting the database (fresh start)
+
+```bash
+docker compose down -v   # ⚠️ -v deletes the volume, so ALL data is lost
+docker compose up -d     # init.sql runs again: table + starter data
+```
+
+If you want to keep your data, take a backup first (see below).
+
+## Backup and restore
+
+```bash
+# Backup → backup.sql
+docker exec brewhaven-mysql mysqldump --no-tablespaces -ucoffee2 -pcoffee2 coffee2 > backup.sql
+
+# Restore ← backup.sql
+docker exec -i brewhaven-mysql mysql -ucoffee2 -pcoffee2 coffee2 < backup.sql
+```
+
+## Useful SQL commands
+
+```sql
+SHOW TABLES;
+DESCRIBE menu_item;                         -- columns and types
+SHOW CREATE TABLE menu_item;                -- full CREATE statement
+
+SELECT * FROM menu_item ORDER BY id;
+SELECT * FROM menu_item WHERE category = 'coffee' AND is_vegan = TRUE;
+SELECT category, COUNT(*), AVG(price) FROM menu_item GROUP BY category;
+
+TRUNCATE TABLE menu_item;                   -- ⚠️ deletes all rows, ids restart from 1
+```
+
+## How the Python code talks to the database
+
+All database code lives in `app/db.py`.
+
+### Connection pool
+
+When the app starts (the `lifespan` function in `main.py`), `open_pool()` creates a **connection pool**.
+Each query borrows a connection from the pool and returns it when done, so a new connection isn't opened every time.
+
+- **Size:** `DB_POOL_SIZE` (default 6, max 32).
+- **When the pool is busy:** if every connection is in use, the pool doesn't wait; it raises `PoolError` immediately.
+  That's fine for a demo. If traffic grows, increase the pool size or add a retry.
+- **`autocommit=True`:** every statement is saved immediately, so there's no need to call `commit()`.
+- **`FOUND_ROWS` flag:** when an `UPDATE` saves the same values again, MySQL normally reports "0 rows".
+  With this flag it counts *matched* rows instead, so a PUT doesn't wrongly return 404.
+
+### `run_query(sql, params)`
+
+Every query goes through this function. It returns a `QueryResult`:
+
+| Field       | Used for |
+|-------------|----------|
+| `rows`      | Rows from a `SELECT`, as a list of `{"column": value}` dicts |
+| `rowcount`  | How many rows an `UPDATE` / `DELETE` matched (if 0, the API returns 404) |
+| `lastrowid` | The `id` of the row an `INSERT` created |
+
+MySQL has no `INSERT ... RETURNING`, so after inserting, `POST /menu` reads the new row back using `lastrowid`.
+
+Every query and its result are logged (up to the first 6 rows).
+
+## What is `%s` in the SQL?
+
+Every CRUD query contains `%s`:
+
+```python
+db.run_query("DELETE FROM menu_item WHERE id = %s", (item_id,))
+```
+
+- `%s` is a **placeholder**: it means "a value goes here".
+- The value always travels **separately**, in a tuple. The MySQL driver escapes it and puts it in place of `%s`.
+- This protects against **SQL injection**. User input can never become part of the SQL command.
+- `%s` works for every type (int, bool, string). Do **not** wrap it in quotes (`'%s'` is wrong).
+- There must be as many values as `%s` placeholders, in the same order.
+- Placeholders work only for **values**. You can't use them for table or column names. That's why `COLUMNS`
+  is inserted with an f-string: it's fixed in the code and never comes from the user.
+
+❌ Never write this:
+
+```python
+f"SELECT * FROM menu_item WHERE name = '{name}'"   # vulnerable to SQL injection
+```
+
+If a user sent `x' OR '1'='1` as `name`, this query would return every row.
+
+## Changing the schema
+
+1. Make the change in `init.sql`.
+2. If ENUMs or rules changed, update `app/schemas.py` as well.
+3. If you added a column, update `COLUMNS` and the INSERT/UPDATE queries in `app/main.py`.
+4. Reset the database (`docker compose down -v && docker compose up -d`), or run an `ALTER TABLE` if you need to keep the data.
+
+## Things to note
+
+- There is no migration tool (such as Alembic) yet. The schema is created only by `init.sql`.
