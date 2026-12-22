@@ -28,3 +28,11 @@ class MenuItem(MenuItemIn):
 
     id: int
     created: datetime
+
+
+class AskIn(BaseModel):
+    """Customer ka sawaal."""
+    question: str = Field(min_length=1 , max_length=250)
+
+
+

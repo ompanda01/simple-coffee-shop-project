@@ -12,15 +12,23 @@ from app import db
 from app.log import request_id, setup_logging
 from app.schemas import Category, MenuItem, MenuItemIn, Size
 
+
+from app import  rag
+from app.schemas import AskIn , Category , MenuItem , MenuItemIn , Size
+
 setup_logging()
 
-# Every column of menu_item, in one place, so each SELECT returns the same shape.
+
 COLUMNS = "id, name, category, price, size, is_vegan, caffeine_mg, created"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.open_pool()  # on startup, not at import: importing the app shouldn't need a running DB
+    db.open_pool()  
+    # on startup, not at import: importing the app shouldn't need a running DB
+
+    rag.build_index()  
+    # RAG: read the menu and build vectors once at startup
     yield
 
 
@@ -42,10 +50,9 @@ async def log_requests(request: Request, call_next):
     try:
         response = await call_next(request)
     except Exception:
-        # Full traceback goes to the log; the caller only gets a generic message (no internals leaked).
-        logger.exception("unhandled error")
+        
         response = JSONResponse({"detail": "Internal server error"}, status_code=500)
-    response.headers["X-Request-ID"] = rid  # the caller can quote this id when reporting a problem
+    response.headers["X-Request-ID"] = rid 
     logger.bind(end=True).info(f"← response {response.status_code}  {(time.perf_counter() - start) * 1000:.1f}ms")
     return response
 
@@ -114,3 +121,8 @@ def delete_item(item_id: int):
     result = db.run_query("DELETE FROM menu_item WHERE id = %s", (item_id,))
     if result.rowcount == 0:
         raise HTTPException(404, f"Menu item {item_id} not found")
+
+
+@app.post("/ask")
+def ask(body : AskIn):
+    return {"answer": rag.answer(body.question)}
