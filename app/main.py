@@ -1,16 +1,15 @@
 """The API: request logging middleware, error handling, and the /menu endpoints."""
 import time
-import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import mysql.connector
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from loguru import logger
 
 from app import db
-from app.log import request_id, setup_logging
+from app.log import setup_logging
 from app.schemas import Category, MenuItem, MenuItemIn, Size
 
 
@@ -25,10 +24,10 @@ COLUMNS = "id, name, category, price, size, is_vegan, caffeine_mg, created"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # on startup, not at import: importing the app shouldn't need a running DB
+
 
     rag.build_index()  
-    # RAG: read the menu and build vectors once at startup
+
     yield
 
 
@@ -37,24 +36,15 @@ app = FastAPI(title="Brew Haven API", lifespan=lifespan)
 
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
-    """Runs around every request: logs it coming in and going out, and tags it with an id."""
-    rid = uuid.uuid4().hex[:8]
-    request_id.set(rid)
-    query = f"?{request.url.query}" if request.url.query else ""
-    client = request.client.host if request.client else "-"
-    logger.info(
-        f"→ request  {request.method} {request.url.path}{query}  "
-        f"client={client}  agent={request.headers.get('user-agent', '-')}"
-    )
-    start = time.perf_counter()
-    try:
-        response = await call_next(request)
-    except Exception:
-        logger.exception("unhandled error")
-        response = JSONResponse({"detail": "Internal server error"}, status_code=500)
-    response.headers["X-Request-ID"] = rid 
-    logger.bind(end=True).info(f"← response {response.status_code}  {(time.perf_counter() - start) * 1000:.1f}ms")
-    return response
+    response = await call_next(request)
+
+    # optional
+    start = time.perf_counter()                 
+    ms = (time.perf_counter() - start) * 1000  
+    logger.info(f"{request.method} {request.url.path} -> {response.status_code}  {ms:.1f}ms")
+
+
+    return response                             
 
 
 @app.get("/health")
@@ -135,7 +125,7 @@ def ask(body : AskIn):
     return {"answer": rag.answer(body.question)}
 
 
-# The website (menu + AI chat): one HTML file, served at http://127.0.0.1:8000/
+
 FRONTEND = Path(__file__).parent / "static" / "index.html"
 
 

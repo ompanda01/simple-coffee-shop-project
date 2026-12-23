@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>rag.py ke andar ka safar</title>
+<script>/* test hook: any error lands in <html data-err>, visible to `chrome --dump-dom` */
+  const note = m => document.documentElement.dataset.err = (document.documentElement.dataset.err || '') + ' | ' + m;
+  addEventListener('error', e => note(e.message || 'failed to load ' + (e.target.src || e.target.tagName)), true);
+  addEventListener('unhandledrejection', e => note(e.reason));
+</script>
+<style>
+  :root { --blue:#0071e3; --eyebrow:#0066cc; --purple:#5856d6; --red:#e3001b; --ink:#1d1d1f; --line:#e3e3e8; }
+  html { font-size:clamp(10px, 1.25vw, 24px); }               /* 1rem = 16px at 1280 wide; everything scales with the window */
+  html, body { margin:0; height:100%; overflow:hidden; background:#fff; color:var(--ink);
+    font-family:-apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+  canvas { display:block; }
+  .mono { font-family:"SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  #labels, #hud { position:fixed; inset:0; pointer-events:none; }
+  #hud button, #hud input, #dots i { pointer-events:auto; }
+
+  /* chapter heading: old and new cross-fade with a blur */
+  .head { position:absolute; left:5.4rem; top:5.35rem; transition:opacity .5s, filter .5s; }
+  .head.center { left:0; right:0; top:5rem; text-align:center; }
+  .head.out { opacity:0; filter:blur(6px); }
+  .eyebrow { font-size:1.2rem; font-weight:500; letter-spacing:.06em; text-transform:uppercase; color:var(--eyebrow); }
+  .title { font-size:3.25rem; font-weight:500; letter-spacing:-.02em; line-height:1.2; margin-top:.2rem; }
+  .big .title { font-size:5.4rem; letter-spacing:-.03em; }
+  .still .head { transition:none; }
+
+  /* status pills (top right), Reset view, bottom control bar */
+  #status { position:absolute; right:5.4rem; top:5.55rem; display:flex; flex-direction:column; align-items:flex-end; gap:.7rem; }
+  .pill { font-size:1.35rem; padding:.3rem .85rem; border-radius:999px; background:#fff; white-space:nowrap; box-shadow:0 0 0 1px var(--line); }
+  .pill.dark { background:var(--ink); color:#fff; } .pill.red { background:var(--red); color:#fff; } .pill.blue { background:var(--blue); color:#fff; }
+  .pill.count { min-width:1.4rem; text-align:center; border:1px solid var(--line); }
+  .pill.plain { background:none; box-shadow:none; font-size:1.1rem; padding:0; }
+  [hidden] { display:none !important; }
+  #reset-view { position:absolute; right:2.75rem; top:2rem; opacity:0; pointer-events:none; transition:opacity .3s; }
+  #reset-view.show { opacity:1; pointer-events:auto; }
+  .btn { font:inherit; font-size:1.1rem; color:var(--ink); padding:.5rem 1.1rem; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  .btn:hover { background:#f5f5f7; } .btn.round { width:2.2rem; height:2.2rem; padding:0; }
+  #bar { position:absolute; left:2.75rem; bottom:1.1rem; display:flex; align-items:center; gap:.9rem; padding:.5rem .6rem .5rem 1.3rem;
+         background:#fff; border-radius:999px; box-shadow:0 2px 14px #0000001a; font-size:1.1rem; }
+  #bar:empty { display:none; }
+  #bar input { -webkit-appearance:none; appearance:none; width:12.5rem; height:.3rem; border-radius:1rem; background:#e4e4e6; margin:0 .6rem 0 0; }
+  #bar input::-webkit-slider-thumb { -webkit-appearance:none; width:1.6rem; height:1.6rem; border-radius:50%; background:var(--blue); border:0; }
+  #bar input::-moz-range-thumb { width:1.6rem; height:1.6rem; border-radius:50%; background:var(--blue); border:0; }
+  #dots { position:absolute; right:1.2rem; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:.55rem; }
+  #dots i { width:.45rem; height:.45rem; border-radius:50%; background:#d2d2d7; cursor:pointer; } #dots i.on { background:var(--blue); }
+
+  /* 3D-pinned labels, projected from world space every frame */
+  .lbl { position:absolute; left:0; top:0; white-space:nowrap; font-size:1.15rem; padding:.18rem .75rem; border-radius:999px;
+         background:#fff; color:var(--ink); box-shadow:0 1px 5px #0000002e; }
+  .lbl.dark { background:var(--ink); color:#fff; } .lbl.blue { background:var(--blue); color:#fff; } .lbl.purple { background:var(--purple); color:#fff; }
+  .lbl.red { background:var(--red); color:#fff; } .lbl.ghost { color:#8e8e93; } .lbl.big { font-size:1.45rem; padding:.3rem 1rem; }
+  .lbl.plain { background:none; box-shadow:none; padding:0; }
+  .title { font-size:2.6rem; } .big .title { font-size:4.4rem; }
+  .head { left:3rem; top:2.4rem; } .head.center { top:3rem; }
+  #status { right:3rem; top:auto; bottom:9.6rem; }
+  #code { position:absolute; right:3rem; top:2.4rem; background:#1d1d1f; color:#c7c7cc; border-radius:.9rem; padding:.8rem .5rem; font:500 .84rem/1.5 "SF Mono", ui-monospace, Menlo, monospace; white-space:pre; box-shadow:0 6px 24px #0003; }
+  #code div { padding:0 .8rem; border-radius:.4rem; transition:background .3s, color .3s; } #code div.on { background:#ff9500; color:#1d1d1f; }
+  #cap { position:absolute; left:50%; bottom:4.4rem; transform:translateX(-50%); width:max-content; max-width:74rem; box-sizing:border-box; text-align:center; background:#1d1d1fe8; color:#fff; font-size:1.6rem; line-height:1.4; padding:.7rem 1.6rem; border-radius:1rem; }
+  #player { position:absolute; left:3rem; right:3rem; bottom:1.1rem; display:flex; align-items:center; gap:.7rem; }
+  #player .btn { white-space:nowrap; } #play { min-width:8rem; background:var(--blue); color:#fff; border-color:var(--blue); } #play:hover { background:#0062c4; }
+  #track { flex:1; display:flex; gap:.3rem; } #track b { flex-basis:0; padding:.7rem 0; cursor:pointer; pointer-events:auto; position:relative; }
+  #track b::before { content:""; display:block; height:.45rem; border-radius:1rem; background:#d2d2d7; } #track u { position:absolute; left:0; top:.7rem; height:.45rem; border-radius:1rem; background:var(--blue); }
+  #time { font-size:1.05rem; font-variant-numeric:tabular-nums; } #dots { display:none !important; }
+  #err { position:fixed; inset:0; display:none; place-items:center; font-size:1.6rem; background:#fff; } html[data-err]:not([data-ready]) #err { display:grid; }
+</style>
+</head>
+<body>
+<div id="err">Video load nahi hui. Internet on karke page dobara kholo.</div>
+<div id="labels"></div>
+<div id="hud">
+  <div id="heads"></div>
+  <div id="status"></div>
+  <button id="reset-view" class="btn">Reset view</button>
+  <div id="code" hidden></div>
+  <div id="cap"></div>
+  <div id="player"><button id="play" class="btn">Roko</button><button id="prev" class="btn" aria-label="Pichla">‹</button><button id="next" class="btn" aria-label="Agla">›</button><div id="track"></div><span id="time"></span></div>
+  <div id="bar"></div>
+  <div id="dots"></div>
+</div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ---------- palette, sampled from the reference video (Apple system colours) ---------- */
+// Keys are roles, not colours: restyle a role here and nothing else changes with it.
+const C = { white:0xffffff, ground:0xf5f5f7, concrete:0xe8e8ed, window:0xd8d8dd, wire:0xb4b4b9,
+            item:0xff9500, itemDone:0xffdcaa, accent:0x0071e3, sink:0x5856d6, panel:0x5856d6, source:0x1d1d1f, failure:0xff3b30, idle:0xaeaeb2 };
+const $ = id => document.getElementById(id);
+const Q = new URLSearchParams(location.search), FF = +Q.get('t') || 0;   // ?t=4 fast-forwards the chapter 4 s and freezes (screenshots); add &play to keep running
+
+/* ---------- renderer, camera, light ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(C.white); scene.fog = new THREE.Fog(C.white, 80, 200);
+const cam = new THREE.PerspectiveCamera(30, 1, .5, 400);
+// Flat look: ambient alone gives fronts and shadows (~85% of the top colour); the sun from back-left tops it up to 100% on top faces.
+scene.add(new THREE.AmbientLight(0xffffff, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.05); sun.position.set(-14, 34, -10); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .03;
+Object.assign(sun.shadow.camera, { left:-34, right:34, top:34, bottom:-34, near:1, far:120 }); scene.add(sun);
+
+/* ---------- city backdrop: white blocks on a pale street grid, low buildings away from the stage (seeded) ---------- */
+let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+{
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.MeshLambertMaterial({ color:C.ground }));
+  ground.rotation.x = -Math.PI/2; ground.position.y = -.1; ground.receiveShadow = true; scene.add(ground);   // block tops sit at y = 0
+  const blocks = [], houses = [];
+  for (let i = -12; i <= 12; i++) for (let j = -12; j <= 12; j++) {
+    const x = i*11, z = j*10; blocks.push([x, z, 10.1, .1, 9.1]);
+    if (Math.abs(x) < 30 && z > -14 && z < 16) continue;                       // keep the stage clear
+    for (let k = 0, n = 1 + rnd()*4 | 0; k < n; k++) {
+      const w = 2 + rnd()*4, d = 2 + rnd()*3, h = .6 + rnd()*rnd()*3, hx = x + (rnd()-.5)*(10-w), hz = z + (rnd()-.5)*(9-d);
+      houses.push([hx, hz, w, h, d]); if (rnd() < .4) houses.push([hx, hz, w*.6, h + .6 + rnd(), d*.6]);   // stepped roof
+    }
+  }
+  const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), M = new THREE.Matrix4();
+  for (const [list, y] of [[blocks, -.1], [houses, 0]]) {
+    const im = new THREE.InstancedMesh(unit, new THREE.MeshLambertMaterial({ color:C.white }), list.length);
+    list.forEach(([x, z, w, h, d], k) => im.setMatrixAt(k, M.makeScale(w, h, d).setPosition(x, y, z)));
+    im.receiveShadow = true; scene.add(im);
+  }
+}
+const controls = new OrbitControls(cam, renderer.domElement);
+Object.assign(controls, { enableDamping:true, maxPolarAngle:Math.PI/2.15, minDistance:8, maxDistance:110 });
+
+/* ---------- primitives (every one takes the chapter group g first) ---------- */
+const P = (x, y, z) => new THREE.Vector3(x, y, z);
+const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
+const approach = (k, dt) => 1 - Math.exp(-k*dt);                 // frame-rate independent smoothing factor
+const mat = (color, opacity = 1) => new THREE.MeshLambertMaterial({ color, opacity, transparent:opacity < 1 });
+const tick = (g, fn) => (g.userData.ticks ||= []).push(fn);      // per-frame update; set fn.done = true to drop it
+function box(g, w, h, d, color, x = 0, y = 0, z = 0) {           // y is the bottom of the box
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color)); m.position.set(x, y + h/2, z);
+  m.castShadow = m.receiveShadow = true; m.userData.h = h; g.add(m); return m;
+}
+let labels = [];                                                  // {el, obj (Object3D or Vector3), off, g}
+function label(g, obj, text, cls = '', off = P(0, (obj.userData?.h || 0)/2 + .3, 0)) {
+  const el = document.createElement('div'); el.className = 'lbl ' + cls; el.textContent = text;
+  $('labels').append(el); labels.push({ el, obj, off, g }); return el;
+}
+function actor(g, name, x, z, color = C.source, cls = '') {        // an actor: coloured cap on a stacked white plinth
+  const n = new THREE.Group(); n.position.set(x, 0, z); g.add(n);
+  box(n, 2.1, .85, 1.7, C.white);
+  for (let i = 0; i < 3; i++) box(n, 2.4, .2, 2, C.white, 0, i*.3, 0);
+  n.userData = { cap:box(n, 2.4, .22, 2, color, 0, .9, 0), color };
+  if (name) label(g, n, name, cls, P(-.3, 1.3, 0)); return n;
+}
+function fail(g, n, on = true, pills = ['Down', 'Data lost']) {   // red failure state; call again with on=false to recover
+  const u = n.userData; u.pills ||= pills.map((t, i) => label(g, n, t, 'red', P(-1.6, 1.3 + i*1.1, .9)));
+  u.cap.material.color.setHex(on ? C.failure : u.color); u.pills.forEach(el => el.hidden = !on); u.down = on;
+}
+function people(g, x, z, n = 18, w = 4, d = 8) {                  // crowd of users in front of the sources
+  const geo = new THREE.CapsuleGeometry(.17, .42, 3, 8), m = mat(C.source);
+  for (let i = 0; i < n; i++) { const p = new THREE.Mesh(geo, m); p.position.set(x + (rnd()-.5)*w, .38, z + (rnd()-.5)*d); p.castShadow = true; g.add(p); }
+}
+function wire(g, a, b, color = C.wire) {                          // thin line; returns a path for flow()
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({ color }));
+  g.add(line); return { a, b, line };
+}
+function beam(g, a, b, color, w = .09) {                         // thick straight link; .set(a, b) re-aims it
+  const m = box(g, 1, w, w, color); m.castShadow = false;
+  m.set = (a, b) => { m.position.lerpVectors(a, b, .5); m.scale.x = a.distanceTo(b); m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); };
+  m.set(a, b); return m;
+}
+function rail(g, a, b, color) {                                   // flat grey track on the ground, optional coloured line on top
+  const m = box(g, a.distanceTo(b), .08, .36, C.concrete, (a.x + b.x)/2, 0, (a.z + b.z)/2);
+  m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+  if (color) beam(g, a.clone().setY(.15), b.clone().setY(.15), color, .07);
+  return { a:a.clone().setY(.28), b:b.clone().setY(.28) };
+}
+function flow(g, path, { color = C.item, n = 2, speed = 4, size = .32, onArrive } = {}) {   // cubes looping a→b
+  const ms = [...Array(n)].map((_, i) => { const m = box(g, size, size, size, color); m.userData.t = (i + rnd())/n; return m; });
+  tick(g, dt => ms.forEach(m => { const u = m.userData; u.t += dt*speed/path.a.distanceTo(path.b);
+    if (u.t >= 1) { u.t -= 1; onArrive?.(m); } m.position.lerpVectors(path.a, path.b, u.t); }));
+  return ms;
+}
+function hop(g, from, to, { color = C.item, dur = .8, h = 2.4, onLand } = {}) {   // one item flying on an arc
+  const m = box(g, .55, .55, .55, color); let t = 0;
+  const fn = dt => { t = Math.min(1, t + dt/dur); m.position.lerpVectors(from, to, t).y += Math.sin(Math.PI*t)*h;
+    if (t === 1) { g.remove(m); fn.done = true; onLand?.(); } };
+  tick(g, fn);
+}
+function pin(g, x, z, color = C.accent) {                           // read cursor: a lollipop
+  const p = new THREE.Group(); p.position.set(x, 0, z); g.add(p);
+  const s = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, 1.1, 10), mat(color)); s.position.y = .55;
+  const h = new THREE.Mesh(new THREE.SphereGeometry(.22, 16, 12), mat(color)); h.position.y = 1.15;
+  for (const m of [s, h]) { m.castShadow = true; p.add(m); } return p;
+}
+const numTex = {};
+function number(m, k, s) {                                        // offset printed on the cube's front face
+  const tex = numTex[k] ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    x.font = '600 34px ui-monospace, Menlo, monospace'; x.fillStyle = '#3d2a0c'; x.textAlign = 'center'; x.fillText(k, 64, 44);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ map:tex, transparent:true })); p.position.z = s/2 + .01; m.add(p);
+}
+const SLOT = 1.2;
+function log(g, x, z, { n = 8, numbered = false, withPin = false, size = 1 } = {}) {   // append-only row: grows at the right, oldest shrinks out at the left
+  box(g, n*SLOT + .6, .06, 1.6, C.white, x + (n-1)*SLOT/2, 0, z);
+  const L = { cubes:[], dying:[], head:0, read:-1, slot:i => x + i*SLOT,
+    landing: () => P(L.slot(Math.min(L.cubes.length, n-1)), .6, z),
+    append(color = C.item) { const m = box(g, size, size, size, color, L.landing().x, .06, z); m.scale.setScalar(.2); m.userData.off = L.head++;
+      if (numbered) number(m, m.userData.off, size); L.cubes.push(m); if (L.cubes.length > n) L.dying.push(L.cubes.shift()); return m; } };
+  if (withPin) L.pin = pin(g, x - SLOT/2, z + .95);
+  tick(g, dt => { const a = approach(9, dt);
+    L.cubes.forEach((m, i) => { const s = m.scale.x + (1 - m.scale.x)*a; m.scale.setScalar(s); m.position.y = .06 + s*size/2;
+      m.position.x += (L.slot(i) - m.position.x)*a; if (m.userData.off < L.read) m.material.color.setHex(C.itemDone); });
+    L.dying = L.dying.filter(m => { const s = m.scale.x*(1 - a); m.scale.setScalar(s); m.position.y = .06 + s*size/2;
+      m.position.x += (L.slot(-1) - m.position.x)*a; if (s < .05) g.remove(m); return s >= .05; });
+    if (L.pin) { const i = Math.max(0, Math.min(L.cubes.length, L.read - (L.cubes[0]?.userData.off ?? 0)));
+      L.pin.position.x += (L.slot(i) - SLOT/2 - L.pin.position.x)*a; } });
+  return L;
+}
+function plate(g, w, d, x = 0, z = 0) {                           // stage floor with a low rim
+  box(g, w, .2, d, C.ground, x, 0, z);
+  for (const [pw, pd, px, pz] of [[w, .3, 0, -d/2], [.3, d, -w/2, 0], [.3, d, w/2, 0], [w, .3, 0, d/2]]) box(g, pw, .45, pd, C.white, x + px, 0, z + pz);
+}
+function building(g, x, z, { w = 11, d = 9, h = 3.6, name = 'Data center' } = {}) {   // data centre: roof vents, blue trim, windows
+  box(g, w + 1, .15, d + 1, C.white, x, 0, z); const b = box(g, w, h, d, C.concrete, x, .15, z);
+  box(g, w + .04, .3, .12, C.accent, x, h - .2, z + d/2);
+  for (let i = -1; i <= 1; i++) box(g, w/4.2, h*.3, .08, C.window, x + i*w/3.2, .5, z + d/2);
+  for (const [vx, vz] of [[-.28, -.27], [.28, -.27], [-.28, .25], [.28, .25]]) {
+    const v = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .5, 40), mat(C.white)); v.position.set(x + vx*w, h + .4, z + vz*d);
+    v.castShadow = v.receiveShadow = true; g.add(v);
+  }
+  label(g, P(x, h + .4, z - d*.1), name, 'blue big'); return b;
+}
+function zone(g, w, d, x, z, color = C.accent) {                    // translucent group area on the floor
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, .04, d), mat(color, .1)); m.position.set(x, .03, z); m.receiveShadow = true; g.add(m); return m;
+}
+function panel(g, w, d, x, z, name) {                            // white floor panel with a purple edge
+  box(g, w, .12, d, C.white, x, 0, z); box(g, w, .22, .22, C.panel, x, 0, z + d/2);
+  for (const s of [-1, 1]) box(g, .07, .16, d, C.panel, x + s*w/2, 0, z);
+  if (name) label(g, P(x, 0, z + d/2 + 1.4), name);
+}
+function arc(g, a, b, { color = C.item, h = 1.6, packet = true } = {}) {   // curved link (replication, heartbeats)
+  const c = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, .5).setY(Math.max(a.y, b.y) + h), b);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, .045, 6), mat(color)));
+  if (packet) { const m = box(g, .3, .3, .3, color); let t = rnd(); tick(g, dt => c.getPoint(t = (t + dt*.45) % 1, m.position)); }
+  return c;
+}
+/* HUD: status pills top-right; controls in the bottom bar. Both are cleared on chapter change. */
+function status(text, cls = '') { const el = document.createElement('div'); el.className = 'pill ' + cls; el.textContent = text; $('status').append(el); return el; }
+const ui = {
+  add(el) { $('bar').append(el); return el; },
+  text(t) { const s = document.createElement('span'); s.textContent = t; return ui.add(s); },
+  button(text, fn, cls = 'btn') { const b = document.createElement('button'); b.className = cls; b.textContent = text; b.onclick = () => { b.blur(); fn(b); }; return ui.add(b); },   // blur: keep Space/arrows for the page
+  slider(name, min, max, value, fn) { ui.text(name); const r = document.createElement('input');
+    Object.assign(r, { type:'range', min, max, value, step:1 }); r.oninput = () => fn(+r.value); r.onchange = () => r.blur(); return ui.add(r); },
+  stepper(name, fn) { ui.text(name); ui.button('−', () => fn(-1), 'btn round'); ui.button('+', () => fn(1), 'btn round'); },
+};
+
+/* ---------- Brew Haven RAG: asli numbers, "coffee hai?" poochne par aaye ---------- */
+const ITEMS = [['Americano',.638],['Cafe Latte',.657],['Cafe Mocha',.652],['Classic Cold Brew',.593],['Coconut Cold Brew',.604],['Ginger Chai',.592],['Milk Tea',.608],['Lemon Tea',.577],['Jasmine Tea',.586],['Boba Milk Tea',.586],['Chocolate Muffin',.544],['Banana Walnut Bread',.516],['Veg Grilled Sandwich',.529],['Chicken Club Sandwich',.568],['French Fries',.511],['Peri Peri Fries',.509],['Spicy Wings',.574],['Crispy Mushroom',.516],['Seafood Mix',.538],['Cheese Nachos',.544]];
+const A4 = [-.026, .039, -.199, .027], B4 = [-.012, .086, -.182, .007], AB = ['0.0003', '0.0033', '0.0363', '0.0002'];
+
+/* chhote helpers: at = is second par karo, glide = sarkao, later = label baad mein dikhao */
+const at = (g, s, fn) => { const f = (dt, t) => { if (t >= s) { f.done = true; fn(); } }; tick(g, f); };
+function glide(g, m, to, dur = 1) { const a = m.position.clone(); let k = 0;
+  const f = dt => { k = Math.min(1, k + dt/dur); m.position.lerpVectors(a, to, ease(k)); if (k === 1) f.done = true; }; tick(g, f); }
+function later(g, s, pos, text, cls = '', off) { const el = label(g, pos, text, cls, off || P(0, 0, 0)); el.hidden = true; at(g, s, () => el.hidden = false); return el; }
+function pop(g, m) { m.scale.setScalar(.01); const f = dt => { const s = m.scale.x + (1 - m.scale.x)*approach(9, dt); m.scale.setScalar(s); if (s > .995) { m.scale.setScalar(1); f.done = true; } }; tick(g, f); return m; }
+function machine(g, name, x, z, color, cls = '', s = 1.5) { const n = actor(g, '', x, z, color); n.scale.setScalar(s); if (name) label(g, P(x, 1.15*s + .7, z), name, 'big ' + cls, P(0, 0, 0)); return n; }
+function strip(g, x, z, n = 12, real = [], color = C.sink, k = 9) {       // vector: numbers ki patti
+  const r = new THREE.Group(); r.position.set(x, 0, z); g.add(r); box(r, n*.7 + .5, .12, 1.1, C.white, (n - 1)*.35, 0, 0);
+  for (let i = 0; i < n; i++) box(r, .42, .25 + Math.abs(real[i] ?? (rnd() - .5)*.36)*k, .42, color, i*.7, .12, 0); return r; }
+const barH = s => (s - .48)*32, barX = i => -13.8 + i*1.45;
+function bar3(g, i, x) { const h = barH(ITEMS[i][1]), m = box(g, 1, h, 1, C.sink, x, 0, 0); return m; }
+
+const chapters = [
+  { eyebrow:'Brew Haven', title:'rag.py ke andar kya hota hai?', center:true, big:true, dur:10, cam:[P(0, 30, 34), P(0, 0, -3)],
+    cap:[[0,'Customer ne chatbot mein likha: "coffee hai?" Kuch second mein jawab aa gaya.'],[5,'Par beech mein kya-kya hua? Chalo, question ke saath-saath andar chalte hain.']],
+    build(g) { people(g, -14, 0, 14, 2.5, 6);
+      [['search', -7, C.accent, 'blue'], ['similarity', 0, C.sink, 'purple'], ['answer', 7, C.source, 'dark']].forEach(([n, x, c, l]) => machine(g, n, x, 0, c, l));
+      [[-12, -9.2], [-4.8, -2.2], [2.2, 4.8], [9.2, 12]].forEach(([a, b]) => flow(g, rail(g, P(a, 0, 0), P(b, 0, 0)), { n:1, speed:3 }));
+      label(g, P(13.8, 1, 0), 'Jawab ✅', 'big', P(0, 0, 0)); } },
+
+  { eyebrow:'Taiyari 1 · Server start par, sirf ek baar', title:'load_documents: menu → lines', dur:18, cam:[P(0, 27, 26), P(0, 0, 0)],
+    code:['def load_documents():','    rows = db.run_query("SELECT ...").rows','    docs = []','    for r in rows :','        vegan = "vegan" if r["is_vegan"] else "not_vegan"','        docs.append(f"{r[\'name\']}: ...")','    return docs'],
+    cap:[[0,'Question aane se pehle ek taiyari hoti hai. Database se poora menu aata hai: 20 items.',1],[5,'Har item ki ek text line banti hai, kyunki AI ko text samajh aata hai.',5],[10,'Database mein vegan 1 ya 0 hota hai. Use shabd "vegan" ya "not_vegan" mein badla.',4],[14,'20 items = 20 lines. Ye sab documents list mein chali gayi.',6]],
+    build(g) { building(g, -11, 0, { w:6, d:5, h:2.6, name:'MySQL menu' }); machine(g, 'load_documents', -2, 0, C.accent, 'blue');
+      panel(g, 10.6, 11, 8.6, 0, 'documents (RAM)'); const n = status('0 lines', 'dark'); let k = 0;
+      ITEMS.forEach((_, i) => { const to = P(i < 10 ? 6.1 : 11.1, .3, -4.6 + (i % 10)*1.02);
+        at(g, 1.5 + i*.55, () => hop(g, P(-9, 3, 0), P(-2, 1.9, 0), { dur:.6, onLand:() => hop(g, P(-2, 1.9, 0), to, { dur:.7, onLand:() => { pop(g, box(g, 4.4, .3, .7, C.item, to.x, .12, to.z)); n.textContent = ++k + ' lines'; } }) })); });
+      later(g, 5, P(-4, 0, 6.6), 'Americano: coffee , ₹150.00 , medium , vegan , 120 mg caffeine', 'mono dark'); } },
+
+  { eyebrow:'Taiyari 2 · Server start par, sirf ek baar', title:'build_index: lines → numbers', dur:17, cam:[P(0, 27, 26), P(0, 0, 0)],
+    code:['def build_index():','    global documents , vectors','    documents = load_documents()','    vectors = ollama.embed(','        model="nomic-embed-text",','        input = documents','    )["embeddings"]'],
+    cap:[[0,'Computer "Cafe Latte" ka matlab nahi samajhta. Use numbers chahiye.',5],[4.5,'nomic-embed-text har line ka matlab 768 numbers mein likh deta hai. Isi ko vector kehte hain.',4],[10,'20 lines ke 20 vectors bane, aur RAM mein rakh diye.',3],[13.5,'Taiyari poori! Ab question aane par ye numbers dobara nahi banane padenge.',6]],
+    build(g) { const docs = ITEMS.map((_, i) => box(g, 3.6, .3, .36, C.item, -11.5, .1, -4.8 + i*.5)); label(g, P(-11.5, .4, -5.4), 'documents', '', P(0, 0, 0));
+      machine(g, 'nomic-embed-text', -2.5, 0, C.accent, 'blue'); panel(g, 11, 11.4, 8.6, 0, 'vectors (RAM)'); const n = status('0 vectors', 'dark'); let k = 0;
+      ITEMS.forEach((_, i) => at(g, 2 + i*.5, () => { docs[i].material.color.setHex(C.itemDone); const z = -5 + i*.52;
+        hop(g, P(-10, .5, docs[i].position.z), P(-2.5, 1.9, 0), { dur:.6, onLand:() => hop(g, P(-2.5, 1.9, 0), P(8.6, .4, z), { dur:.7, color:C.sink, onLand:() => {
+          const r = new THREE.Group(); r.position.set(8.6, .1, z); g.add(r); for (let j = 0; j < 14; j++) box(r, .4, .15 + rnd()*.5, .28, C.sink, -4.6 + j*.7, 0, 0); pop(g, r); n.textContent = ++k + ' vectors'; } }) }); }));
+      later(g, 6, P(-4, 0, 6.8), 'Cafe Latte  →  [-0.012, 0.086, -0.182, 0.007, ... 768 tak]', 'mono dark'); } },
+
+  { eyebrow:'Question aaya', title:'Customer ne poocha: "coffee hai?"', dur:15, cam:[P(0, 24, 26), P(0, 0, 0)],
+    code:['# main.py','@app.post("/ask")','def ask(body : AskIn):','    return {"answer": rag.answer(body.question)}','','# rag.py','def answer(question):','    found = search(question)'],
+    cap:[[0,'Customer ne chatbot mein "coffee hai?" likha aur Send dabaya.'],[3.5,'Message main.py ke /ask par pahuncha. body.question mein yahi text hai.',2],[7,'/ask ne ise rag.py ke answer function ko de diya.',3],[10.5,'answer ne sabse pehle search ko bulaya: "is question se milte items dhoondho."',7]],
+    build(g) { people(g, -14.4, 0, 1, 0, 0); const xs = [-11, -4, 3.5, 11];
+      [['Chatbot', C.source, 'dark'], ['/ask', C.accent, 'blue'], ['answer()', C.sink, 'purple'], ['search()', C.item, '']].forEach(([n, c, l], i) => { machine(g, n, xs[i], -1.5, c, l); if (i) rail(g, P(xs[i-1], 0, 2), P(xs[i], 0, 2)); });
+      const q = box(g, 1, 1, 1, C.item, -14.4, .3, 2); label(g, q, '"coffee hai?"', 'mono big');
+      [[1, 0], [3.5, 1], [7, 2], [10.5, 3]].forEach(([t, i]) => at(g, t, () => glide(g, q, P(xs[i], .8, 2), 1.6))); } },
+
+  { eyebrow:'search · kadam 1', title:'Question bhi numbers ban gaya', dur:19, cam:[P(0, 23, 25), P(0, 0, 0)],
+    code:['q_vector = ollama.embed(','    model="nomic-embed-text",','    input=[question]',')["embeddings"][0]'],
+    cap:[[0,'Menu ke numbers pehle se hain. Ab question ke numbers chahiye, tabhi compare hoga.',2],[4,'Wahi nomic-embed-text "coffee hai?" ko bhi 768 numbers mein badal deta hai.',1],[8.5,'Ollama jawab list ke andar list mein deta hai: [ [768 numbers] ].',3],[12,'[0] bahar wali list hata deta hai. Bach gaye seedhe 768 numbers.',3],[15.5,'Isi ka naam hai q_vector. similarity mein yahi "a" banega.',0]],
+    build(g) { const q = box(g, 1.1, 1.1, 1.1, C.item, -12, .1, 0), ql = label(g, q, '"coffee hai?"', 'mono big'); machine(g, 'nomic-embed-text', -5, 0, C.accent, 'blue');
+      at(g, 3, () => glide(g, q, P(-5, .9, 0), 1.6)); at(g, 4.2, () => { q.visible = false; ql.hidden = true; });
+      const name = label(g, P(6.8, .2, 3.6), '', 'mono big', P(0, 0, 0)); name.hidden = true; let tray, s;
+      at(g, 5.5, () => { tray = new THREE.Group(); tray.position.set(6.8, 0, 0); g.add(tray); plate(tray, 14, 4.6); pop(g, tray); s = strip(g, 1.15, 0, 17, A4, C.accent, 11); pop(g, s); });
+      at(g, 8.5, () => { name.hidden = false; name.textContent = '[ [ 768 numbers ] ]'; });
+      at(g, 12, () => { glide(g, s, P(1.15, 1.6, 0), 1); at(g, 13, () => glide(g, tray, P(6.8, -2, 0), 1)); at(g, 14, () => glide(g, s, P(1.15, 0, 0), .8)); name.textContent = '[ 768 numbers ]'; });
+      at(g, 15.5, () => { name.textContent = 'q_vector = [-0.026, 0.039, -0.199, ...]'; name.classList.add('blue'); }); } },
+
+  { eyebrow:'similarity · dot', title:'y * z: dono kitne milte hain?', dur:24, cam:[P(0, 23, 23), P(0, 0, .6)],
+    code:['def similarity(a , b):','    dot = sum(y * z for y , z in zip(a , b ))'],
+    cap:[[0,'Ab question (a, neela) ko ek menu item, Cafe Latte (b, baingani) se compare karte hain.',0],[4,'zip jodi banata hai: a ka 1st number, b ke 1st number ke saath.',1],[7.5,'y * z: jodi ke dono number guna hote hain. y = question ka, z = item ka.',1],[14,'Aise poore 768 baar hota hai. Har jodi ka ek jawab.',1],[17.5,'sum sab jawab jod deta hai. Yahi dot hai: 0.657',1]],
+    build(g) { const xs = [-11, -6.6, -2.2, 2.2], za = -3.8, zb = .6, zp = 4.2, K = 10;
+      label(g, P(-13.9, 0, za + .4), 'a = question', 'blue', P(0, 0, 0)); label(g, P(-14.2, 0, zb + .4), 'b = Cafe Latte', 'purple', P(0, 0, 0));
+      const f = label(g, P(9, 0, 5.9), '', 'mono big dark', P(0, 0, 0)); f.hidden = true;
+      const A = xs.map((x, i) => box(g, 1.1, .3 + Math.abs(A4[i])*K, 1.1, C.accent, x, 0, za)), B = xs.map((x, i) => box(g, 1.1, .3 + Math.abs(B4[i])*K, 1.1, C.sink, x, 0, zb));
+      A.forEach((m, i) => label(g, m, A4[i].toFixed(3), 'mono')); B.forEach((m, i) => label(g, m, B4[i].toFixed(3), 'mono'));
+      for (const z of [za, zb]) label(g, P(5.8, .5, z), '… 768 tak', 'ghost', P(0, 0, 0));
+      const prod = [];
+      xs.forEach((x, i) => at(g, 5 + i*2.2, () => { const z1 = zone(g, 2.2, 9.6, x, .6, C.item); at(g, 5 + i*2.2 + 2, () => g.remove(z1));
+        f.hidden = false; f.textContent = `y(${A4[i].toFixed(3)}) * z(${B4[i].toFixed(3)}) = ${AB[i]}`;
+        hop(g, A[i].position, P(x, .3, zp), { color:C.accent, dur:.9 }); hop(g, B[i].position, P(x, .3, zp), { color:C.sink, dur:.9, onLand:() => { const m = box(g, .8, .8, .8, C.item, x, 0, zp); m.userData.l = label(g, m, AB[i], 'mono'); prod.push(m); } }); }));
+      at(g, 14, () => { f.textContent = '... aise 768 baar'; });
+      const D = machine(g, '', 11.5, 1, C.item, '', 1.6), dl = label(g, P(11.5, 2.7, 1), 'dot = ?', 'mono big', P(0, 0, 0));
+      at(g, 17.5, () => { f.textContent = 'sum( 0.0003 + 0.0033 + 0.0363 + ... )'; prod.forEach(m => { m.userData.l.hidden = true; glide(g, m, P(11.5, 1.9, 1), 1.4); }); });
+      at(g, 19, () => { prod.forEach(m => g.remove(m)); dl.textContent = 'dot = 0.657'; dl.classList.add('dark'); }); } },
+
+  { eyebrow:'similarity · size aur return', title:'Size nikaalo, phir bhaag do', dur:20, cam:[P(0, 24, 24), P(0, 0, .6)],
+    code:['    size_a = math.sqrt(sum(y * y for y in a ))','    size_b = math.sqrt(sum(z * z for z in b ))','','    return dot/ (size_a * size_b)'],
+    cap:[[0,'size_a: question ke number khud se guna, phir sum, phir root (bargamula).',0],[5,'size_b: wahi kaam menu item ke numbers ke saath.',1],[9.5,'Aakhir mein dot ko dono size se bhaag dete hain. Isse comparison barabari ka hota hai.',3],[14.5,'Score mila: 0.657. 1 ke paas = bahut milta hai, 0 ke paas = nahi milta.',3]],
+    build(g) { const S = [[-10, C.accent, 'size_a', 'y * y → sum → root', '1.0', 1, 'blue'], [0, C.sink, 'size_b', 'z * z → sum → root', '1.0', 5.5, 'purple'], [10, C.item, 'dot', 'y * z → sum', '0.657', 0, '']];
+      S.forEach(([x, c, n, how, v, t, cls]) => { machine(g, '', x, -3.4, c, '', 1.6); const l = label(g, P(x, 2.7, -3.4), t ? n + ' = ?' : n + ' = ' + v, 'mono big ' + cls, P(0, 0, 0));
+        label(g, P(x, 0, .1), how, 'mono ghost', P(0, 0, 0)); if (t) { for (let i = 0; i < 6; i++) at(g, t + i*.35, () => hop(g, P(x - 3, .5, 1.4), P(x, 2, -3.4), { color:c, dur:.8 })); at(g, t + 3, () => l.textContent = n + ' = ' + v); } });
+      const R = machine(g, '', 0, 4.8, C.source, '', 1.5), r = label(g, P(0, 2.4, 4.8), 'score = ?', 'mono big dark', P(0, 0, 0));
+      at(g, 9.5, () => { r.textContent = '0.657 / (1.0 * 1.0)'; S.forEach(([x, c]) => hop(g, P(x, 2, -3.4), P(0, 1.8, 4.8), { color:c, dur:1.3, h:3 })); });
+      at(g, 14.5, () => { r.textContent = 'score = 0.657 ✅'; }); } },
+
+  { eyebrow:'search · kadam 2', title:'Yahi kaam 20 items ke saath', dur:17, cam:[P(0, 20, 29), P(0, 1.2, 0)],
+    code:['scored = []','for doc , vec in zip(documents , vectors):','    scored.append((similarity(q_vector , vec), doc))'],
+    cap:[[0,'Loop ek-ek item uthata hai. Question (a) wahi rehta hai, sirf item (b) badalta hai.',1],[5.5,'Har item ko similarity se ek score milta hai. Lamba bar = zyada milta hai.',2],[10.5,'Score ke saath doc bhi rakhte hain, taaki pata rahe score kis item ka hai.',2],[14,'20 items, 20 score. Coffee wale lambe, fries wale chhote.',2]],
+    build(g) { status('Bar ka farak bada karke dikhaya hai', 'plain'); const q = box(g, .9, .9, .9, C.accent, barX(0), 7, 0), l = label(g, q, 'a = "coffee hai?"', 'blue'), s = label(g, P(0, 0, 3.6), '', 'mono big dark', P(0, 0, 0)); s.hidden = true;
+      box(g, 30, .08, 2, C.white, 0, 0, 0);
+      ITEMS.forEach(([n, v], i) => at(g, 1.5 + i*.62, () => { glide(g, q, P(barX(i), 7.4, 0), .4); pop(g, bar3(g, i, barX(i))); s.hidden = false; s.textContent = `(${v.toFixed(3)}, "${n}")`; }));
+      at(g, 14.2, () => { s.textContent = 'scored = 20 score ✅'; }); } },
+
+  { eyebrow:'search · kadam 3', title:'Bada score upar, sirf 3 rakho', dur:16, cam:[P(0, 20, 29), P(0, 1.2, 0)],
+    code:['scored.sort(reverse=True)','return scored [:top_k]      # top_k = 3'],
+    cap:[[0,'Abhi 20 score bikhre hue hain.',0],[2.5,'sort(reverse=True) sabse bada score sabse pehle lagata hai.',0],[7,'[:top_k] sirf pehle 3 rakhta hai. Baaki 17 hat gaye.',1],[11,'Top 3: Cafe Latte, Cafe Mocha, Americano. Yahi AI ko milenge.',1]],
+    build(g) { const base = box(g, 30, .08, 2, C.white, 0, 0, 0); const bars = ITEMS.map((_, i) => bar3(g, i, barX(i))), order = ITEMS.map((_, i) => i).sort((a, b) => ITEMS[b][1] - ITEMS[a][1]);
+      at(g, 2.8, () => order.forEach((i, k) => glide(g, bars[i], P(barX(k), bars[i].position.y, 0), 2.4)));
+      at(g, 7, () => order.forEach((i, k) => { const m = bars[i]; if (k < 3) m.material.color.setHex(C.item); else { m.material.color.setHex(C.idle); glide(g, m, P(m.position.x, -5, 0), 1.6); at(g, 8.8, () => m.visible = false); } }));
+      at(g, 9, () => { order.slice(0, 3).forEach((i, k) => { glide(g, bars[i], P(-8 + k*8, bars[i].position.y, 0), 1.2); }); });
+      order.slice(0, 3).forEach((i, k) => later(g, 10.4, P(-8 + k*8, barH(ITEMS[i][1]) + .5, 0), ['🥇', '🥈', '🥉'][k] + ' ' + ITEMS[i][0] + '  ' + ITEMS[i][1].toFixed(3), 'big')); } },
+
+  { eyebrow:'answer · kadam 1', title:'Prompt banao: menu + question', dur:19, cam:[P(0, 24, 25), P(0, 0, .4)],
+    code:['found = search(question)','context =""','for score , doc in found :','    context += "-" + doc  + "\\n"','prompt= f"""','    you are the assistant of Brew-heaven ...','    Menu: ','    {context}','    Question: {question}"""'],
+    cap:[[0,'search ne 3 items de diye. Ab AI ke liye ek chitthi likhni hai, use prompt kehte hain.',0],[4,'Loop teeno items ko ek text mein jodta hai: context.',[2,3]],[8.5,'{context} ki jagah 3 items aa jaate hain, {question} ki jagah customer ka question.',[7,8]],[13.5,'Ab AI ke paas niyam, menu aur question, teeno hain. RAG ka A: Augmented.',[5,7,8]]],
+    build(g) { const names = ['Cafe Latte', 'Cafe Mocha', 'Americano']; const ms = names.map((n, i) => { const m = box(g, 4.4, .5, 1.1, C.item, -11, .1, -3.6 + i*2.4); m.userData.l = label(g, m, n); return m; });
+      const q = box(g, 1.1, 1.1, 1.1, C.accent, -11, .1, 4); const ql = label(g, q, '"coffee hai?"', 'blue mono');
+      panel(g, 12, 9.4, .5, .2); label(g, P(.5, .2, -4.9), 'prompt', 'purple big', P(0, 0, 0));
+      box(g, 10.4, .3, 1.2, C.source, .5, .12, -3.2); label(g, P(.5, .6, -3.1), 'Niyam: sirf menu se jawab do', 'dark', P(0, 0, 0));
+      ms.forEach((m, i) => at(g, 4.5 + i*1.1, () => glide(g, m, P(.5, .4, -1.1 + i*1.55), 1.3)));
+      at(g, 9.5, () => glide(g, q, P(.5, .7, 3.7), 1.4)); } },
+
+  { eyebrow:'answer · kadam 2', title:'llama3.2 padh kar jawab likhta hai', dur:17, cam:[P(0, 23, 25), P(0, 0, 0)],
+    code:['response = ollama.chat(','    model="llama3.2",','    messages=[{"role" : "user" ,','               "content" : prompt}]',')'],
+    cap:[[0,'Poora prompt llama3.2 ko bheja. content mein humara prompt hai.',[2,3]],[4.5,'llama3.2 menu padhta hai aur ek-ek shabd karke jawab likhta hai.',1],[10,'Usne menu mann se nahi banaya. Jo 3 items mile, unhi se jawab diya.',1],[13.5,'Do alag model: nomic numbers banata hai, llama jawab likhta hai.',1]],
+    build(g) { const p = box(g, 3.4, .5, 4, C.sink, -11.5, .1, 0); const pl = label(g, p, 'prompt', 'purple big'); machine(g, 'llama3.2', -3.5, 0, C.source, 'dark', 2);
+      at(g, 1.5, () => glide(g, p, P(-3.5, .8, 0), 1.8)); at(g, 3.4, () => { p.visible = false; pl.hidden = true; });
+      const W = 'Yes, coffee hai! We have Cafe Latte, Cafe Mocha, and Americano.'.split(' '), L = log(g, 3, 0, { n:9 }), out = label(g, P(2, 0, 4.6), '', 'big', P(0, 0, 0)); out.hidden = true; let k = 0;
+      W.forEach((w, i) => at(g, 4.6 + i*.55, () => hop(g, P(-3.5, 2.6, 0), L.landing(), { dur:.6, onLand:() => { L.append(C.item); k++; out.hidden = false; out.textContent = W.slice(0, k).join(' '); } }))); } },
+
+  { eyebrow:'answer · kadam 3', title:'Dabbe se jawab nikaalo', dur:18, cam:[P(0, 23, 25), P(0, 0, .4)],
+    code:['return  response["message"]["content"]'],
+    cap:[[0,'llama ka jawab dabbe ke andar dabbe mein aata hai: response.',0],[4,'["message"] = AI ka message wala dabba kholo.',0],[7.5,'["content"] = uske andar likha hua asli jawab nikaalo.',0],[11,'return ne jawab /ask ko diya, aur /ask ne chatbot ko.',0],[14.5,'Customer ko jawab dikh gaya! Poora safar khatam. 🎉']],
+    build(g) { const y = P(-6, 0, 0); box(g, 14, .4, 9, C.concrete, -6, 0, 0); label(g, P(-6, .4, -4.7), 'response', 'mono big', P(0, 0, 0));
+      const m = box(g, 10, .5, 6, C.white, -6, .4, .3), ml = later(g, 4, P(-6, 1, -2), '["message"]', 'mono purple big'); at(g, 4, () => m.material.color.setHex(C.panel));
+      const c = box(g, 6.5, .5, 2.4, C.white, -6, .9, .8), cl = later(g, 7.5, c, '["content"]', 'mono big'); at(g, 7.5, () => c.material.color.setHex(C.item));
+      machine(g, 'Chatbot', 10, -1, C.source, 'dark'); people(g, 13.5, 1.5, 1, 0, 0); rail(g, P(1.5, 0, .8), P(8, 0, .8));
+      at(g, 11, () => { cl.hidden = true; const r = box(g, 2, .8, 1.2, C.item, -6, 1.6, .8); glide(g, r, P(10, .5, 1.6), 2.6); });
+      later(g, 14.2, P(6.6, 0, 5), 'Yes, coffee hai! We have Cafe Latte, Cafe Mocha, and Americano.', 'big'); } },
+
+  { eyebrow:'Yaad rakho', title:'Dhoondho → Jodo → Jawab likho', center:true, dur:16, cam:[P(0, 28, 34), P(0, 0, -2)],
+    cap:[[0,'R = Retrieval: search ne menu se 3 sahi items dhoondhe.'],[4.5,'A = Augmented: prompt mein menu aur question jode.'],[9,'G = Generation: llama3.2 ne jawab likha.'],[13,'Bas yahi RAG hai. Interview mein aise hi samjhana! 💪']],
+    build(g) { people(g, -15, 0, 10, 2, 5);
+      [['R · search', 'nomic + similarity + top 3', -8.5, C.accent, 'blue'], ['A · prompt', 'menu + question', 0, C.sink, 'purple'], ['G · llama3.2', 'jawab likha', 8.5, C.source, 'dark']].forEach(([n, d, x, c, l], i) => { zone(g, 6.6, 7.5, x, 0, c); const m = machine(g, n, x, 0, c, l); label(g, P(x, 0, 3.2), d, '', P(0, 0, 0));
+        at(g, i*4.5, () => { let t = 0; const f = dt => { t += dt; m.position.y = Math.abs(Math.sin(t*3))*.8*Math.max(0, 1 - t/4); if (t > 4) f.done = true; }; tick(g, f); }); });
+      [[-13.5, -10.5], [-6.4, -2.1], [2.1, 6.4], [10.6, 14]].forEach(([a, b]) => flow(g, rail(g, P(a, 0, 0), P(b, 0, 0)), { n:1, speed:3 })); label(g, P(15, .8, 0), 'Jawab ✅', 'big', P(0, 0, 0)); } },
+];
+
+/* code card ke liye upar jagah: camera thoda peeche, scene thoda neeche */
+chapters.forEach(c => { if (c.code) { c.cam[0].add(P(0, 2.6, .8)); c.cam[1].z -= 1.5; } });
+
+/* ---------- video player: subtitles, code card, progress bar ---------- */
+let capI = -1, capEls = [];
+function showCode(ch) { $('code').hidden = !ch.code; $('code').replaceChildren(...(capEls = (ch.code || []).map(s => { const d = document.createElement('div'); d.textContent = s || ' '; return d; }))); capI = -1; }
+function showCap() { const ch = chapters[cur]; let i = 0; ch.cap.forEach(([t], k) => { if (clock >= t) i = k; });
+  if (i !== capI) { capI = i; const [, text, hl] = ch.cap[i]; $('cap').textContent = text; const on = [hl ?? []].flat(); capEls.forEach((d, k) => d.classList.toggle('on', on.includes(k))); } }
+const segs = chapters.map((ch, i) => { const s = document.createElement('b'); s.style.flexGrow = ch.dur; s.title = ch.title; s.append(document.createElement('u')); s.onclick = () => { paused = false; go(i); }; $('track').append(s); return s; });
+const mmss = s => Math.floor(s/60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'), total = chapters.reduce((s, c) => s + c.dur, 0);
+function showPlayer() { const ended = cur === chapters.length - 1 && clock >= chapters[cur].dur;
+  segs.forEach((s, i) => s.firstChild.style.width = (i < cur ? 100 : i > cur ? 0 : Math.min(100, clock/chapters[cur].dur*100)) + '%');
+  $('time').textContent = mmss(chapters.slice(0, cur).reduce((s, c) => s + c.dur, 0) + Math.min(clock, chapters[cur].dur)) + ' / ' + mmss(total);
+  $('play').textContent = ended ? '↻ Phir se' : paused ? '▶ Chalao' : '❚❚ Roko'; return ended; }
+function toggle() { if (showPlayer()) { paused = false; go(0); } else paused = !paused; }
+for (const [id, fn] of [['play', toggle], ['prev', () => go(Math.max(0, cur - 1))], ['next', () => go(Math.min(chapters.length - 1, cur + 1))]]) $(id).onclick = e => { e.currentTarget.blur(); fn(); };
+
+/* ---------- chapter engine: old group fades/sinks out while the new one grows in, camera flies, titles cross-fade ---------- */
+let cur = 0, group = null, old = [], clock = 0, paused = false, frozen = false, tween = null;
+const within = (o, g) => { for (; o; o = o.parent) if (o === g) return true; return false; };
+function fade(g, f) {
+  g.userData.f = f; const k = ease(f); g.scale.y = Math.max(.001, k);
+  g.traverse(o => { const m = o.material; if (!m) return; const u = m.userData; u.o ??= m.opacity; u.t ??= m.transparent;
+    m.opacity = u.o*k; m.transparent = u.t || k < 1; });
+  for (const l of labels) if (within(l.g, g)) l.k = k;
+}
+function drop(g) {
+  scene.remove(g);
+  labels = labels.filter(l => { const mine = within(l.g, g); if (mine) l.el.remove(); return !mine; });
+  g.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+}
+function flyTo([p, t], snap) {
+  if (snap) { cam.position.copy(p); controls.target.copy(t); tween = null; }
+  else tween = { k:0, p0:cam.position.clone(), t0:controls.target.clone(), p1:p, t1:t };
+  $('reset-view').classList.remove('show');
+}
+function go(i, snap = false) {
+  i = (i + chapters.length) % chapters.length;
+  if (group) old.push(group);
+  $('status').replaceChildren(); $('bar').replaceChildren();
+  seed = 1000 + i; cur = i; clock = 0;
+  group = new THREE.Group(); scene.add(group);
+  const ch = chapters[i], update = ch.build(group); if (update) tick(group, update);
+  fade(group, 0);
+  if ($('bar').childElementCount) {
+    ui.button(paused ? 'Play' : 'Pause', b => { paused = !paused; b.textContent = paused ? 'Play' : 'Pause'; });
+    ui.button('Reset', () => go(cur));
+  }
+  for (const h of $('heads').children) { h.classList.add('out'); setTimeout(() => h.remove(), snap ? 0 : 600); }
+  const h = document.createElement('div'); h.className = 'head out' + (ch.center ? ' center' : '') + (ch.big ? ' big' : '');
+  h.innerHTML = '<div class="eyebrow"></div><div class="title"></div>';
+  h.children[0].textContent = ch.eyebrow; h.children[1].textContent = ch.title;
+  $('heads').append(h); h.offsetWidth; h.classList.remove('out');
+  flyTo(ch.cam, snap); showCode(ch);
+  [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === i));
+}
+chapters.forEach((_, i) => { const d = document.createElement('i'); d.onclick = () => go(i); $('dots').append(d); });
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click();
+  if (e.key === ' ') { e.preventDefault(); toggle(); }
+});
+$('reset-view').onclick = e => { e.target.blur(); flyTo(chapters[cur].cam); };
+controls.addEventListener('start', () => { tween = null; $('reset-view').classList.add('show'); });
+
+/* ---------- loop ---------- */
+function step(dt) {                                               // simulation only (pausable, deterministic for a given dt sequence)
+  clock += dt; const u = group.userData; (u.ticks || []).forEach(f => f(dt, clock)); u.ticks = (u.ticks || []).filter(f => !f.done);
+}
+function frame(dt) {
+  if (tween) { tween.k = Math.min(1, tween.k + dt/1.3); const e = ease(tween.k);
+    cam.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e); if (tween.k === 1) tween = null; }
+  old = old.filter(g => { const f = g.userData.f - dt/.45; if (f <= 0) { drop(g); return false; } fade(g, f); return true; });
+  if (group.userData.f < 1) fade(group, Math.min(1, group.userData.f + dt/.7));
+  const ended = cur === chapters.length - 1 && clock >= chapters[cur].dur;
+  if (!paused && !frozen && !ended) { step(dt); if (clock >= chapters[cur].dur && cur < chapters.length - 1) go(cur + 1); }
+}
+function resize() { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+const v = new THREE.Vector3(); let last = performance.now();
+renderer.setAnimationLoop(now => {
+  frame(Math.min(.05, (now - last)/1000)); last = now;
+  controls.update(); renderer.render(scene, cam); showCap(); showPlayer();
+  for (const l of labels) {
+    l.obj.isVector3 ? v.copy(l.obj) : l.obj.getWorldPosition(v); v.add(l.off).project(cam);
+    l.el.style.opacity = v.z < 1 ? l.k ?? 1 : 0;                  // hide labels behind the camera
+    l.el.style.transform = `translate(${(v.x*.5 + .5)*innerWidth}px,${(-v.y*.5 + .5)*innerHeight}px) translate(-50%,-100%)`;
+  }
+});
+go(Math.min(chapters.length - 1, +location.hash.slice(1) || 0), true);   // index.html#3 deep-links chapter 3
+if (FF) { document.body.classList.add('still'); fade(group, 1); for (let s = 0; s < FF; s += 1/60) step(1/60); frozen = !Q.has('play'); }
+document.documentElement.dataset.ready = 1;
+</script>
+</body>
+</html>
