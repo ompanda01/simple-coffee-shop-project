@@ -25,7 +25,6 @@ COLUMNS = "id, name, category, price, size, is_vegan, caffeine_mg, created"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.open_pool()  
     # on startup, not at import: importing the app shouldn't need a running DB
 
     rag.build_index()  
@@ -70,8 +69,7 @@ def health():
 
 @app.get("/menu", response_model=list[MenuItem])
 def list_items(category: Category | None = None, size: Size | None = None, is_vegan: bool | None = None):
-    # "WHERE 1=1" lets every filter start with AND. Only fixed SQL text is added here;
-    # the user's values always travel separately in `params`.
+    
     sql = f"SELECT {COLUMNS} FROM menu_item WHERE 1=1"
     params = []
     if category is not None:
@@ -94,15 +92,18 @@ def get_item(item_id: int):
     return rows[0]
 
 
-@app.post("/menu", response_model=MenuItem, status_code=201)
+@app.post("/menu/{item_id}",response_model=MenuItem , status_code=201)
 def create_item(item: MenuItemIn):
     result = db.run_query(
-        "INSERT INTO menu_item (name, category, price, size, is_vegan, caffeine_mg) "
-        "VALUES (%s, %s, %s, %s, %s, %s)",
-        (item.name, item.category, item.price, item.size, item.is_vegan, item.caffeine_mg),
+        "INSERT INTO menu_item (name , category , price , size , is_vegan , caffeine_mg)"
+        "VALUES (%s , %s , %s , %s , %s , %s)"
+
+        (item.name , item.category , item.price , item.zize , item.is_vegan , item.caffeine_mg)
     )
-    # MySQL has no "INSERT ... RETURNING", so read the new row back by its id.
+
     return get_item(result.lastrowid)
+
+
 
 
 @app.put("/menu/{item_id}", response_model=MenuItem)
@@ -117,11 +118,16 @@ def update_item(item_id: int, item: MenuItemIn):
     return get_item(item_id)
 
 
-@app.delete("/menu/{item_id}", status_code=204)
-def delete_item(item_id: int):
-    result = db.run_query("DELETE FROM menu_item WHERE id = %s", (item_id,))
-    if result.rowcount == 0:
-        raise HTTPException(404, f"Menu item {item_id} not found")
+
+@app.delete("/menu/{item_id}" , status_code=201)
+
+def delete_item(item_id : int):
+    result = db.run_query(
+        "DELETE FROM menu_item WHERE id = %s",(item_id,))
+    if result.rowcount == 0 : 
+        raise HTTPException(404 , f"menu_item {item_id} not found")
+
+
 
 
 @app.post("/ask")

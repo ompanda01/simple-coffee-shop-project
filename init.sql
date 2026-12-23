@@ -3,8 +3,7 @@ CREATE TABLE menu_item (
     name         VARCHAR(100)                       NOT NULL,
     category     ENUM('coffee' , 'cold_brew' , 'chai' , 'bakery' , 'sandwich' , 'french fries' ,
     'spicy wings' , 'crispy mushroom' , 'seafood mix' ,
-    'milk tea' , 'leamon tea' , 'jasmine tea' , 'tea' , 'snacks')    NOT NULL,
-
+    'milk tea' , 'leamon tea' , 'jasmine tea' , 'tea' , 'snacks')NOT NULL,
     price        DECIMAL(5, 2)                      NOT NULL,
     size         ENUM('small' , 'medium' , 'large' , 'extra_large') NOT NULL,
     is_vegan     BOOLEAN    DEFAULT TRUE               NOT NULL,
@@ -35,3 +34,4 @@ INSERT INTO menu_item (name, category, price, size, is_vegan, caffeine_mg) VALUE
     ('Crispy Mushroom',       'snacks',    180.00, 'medium',      TRUE,    0),
     ('Seafood Mix',           'snacks',    320.00, 'large',       FALSE,   0),
     ('Cheese Nachos',         'snacks',    190.00, 'large',       FALSE,   0);
+
