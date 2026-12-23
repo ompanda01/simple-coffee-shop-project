@@ -2,10 +2,11 @@
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import mysql.connector
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from loguru import logger
 
 from app import db
@@ -126,3 +127,12 @@ def delete_item(item_id: int):
 @app.post("/ask")
 def ask(body : AskIn):
     return {"answer": rag.answer(body.question)}
+
+
+# The website (menu + AI chat): one HTML file, served at http://127.0.0.1:8000/
+FRONTEND = Path(__file__).parent / "static" / "index.html"
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(FRONTEND)

@@ -4,10 +4,10 @@ services:
     container_name: brewhaven-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: rootpass
-      MYSQL_DATABASE: coffee2
-      MYSQL_USER: coffee2
-      MYSQL_PASSWORD: coffee2
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
     ports:
       # 3309 on your Mac -> 3306 inside the container (only reachable from this Mac).
       - "127.0.0.1:3309:3306"
@@ -17,7 +17,7 @@ services:
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       # 127.0.0.1, not localhost: checks over TCP, the way the app connects.
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ucoffee2", "-pcoffee2"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER  -p$$MYSQL_PASSWORD"]
       interval: 5s
       retries: 20
 

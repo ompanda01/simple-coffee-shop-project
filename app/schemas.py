@@ -6,7 +6,9 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 # Same values as the ENUMs in init.sql: bad data is stopped by the API and by the database.
-Category = Literal["coffee", "cold_brew", "chai", "bakery", "sandwich"]
+Category = Literal['coffee' , 'cold_brew' , 'chai' , 'bakery' , 'sandwich' , 'french fries' ,
+    'spicy wings' , 'crispy mushroom' , 'seafood mix' ,
+    'milk tea' , 'leamon tea' , 'jasmine tea' , 'tea' , 'snacks']
 Size = Literal["small", "medium", "large", "extra_large"]
 
 
@@ -32,7 +34,7 @@ class MenuItem(MenuItemIn):
 
 class AskIn(BaseModel):
     """Customer ka sawaal."""
-    question: str = Field(min_length=1 , max_length=250)
+    question: str = Field(min_length=1 , max_length=300)
 
 
 
