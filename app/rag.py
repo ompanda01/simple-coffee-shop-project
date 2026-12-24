@@ -36,18 +36,17 @@ def build_index():
     )["embeddings"]
 
 
-# this fuction indicates which 2 vectors are same. and the answer is one
-# always remember the a side is alwsys q_vector , and the b side is vectors [].
-# last return dot/(size_a * size_b)
-# Similarity mein kya hota hai ki A, B mein A mein Q vector hote hain, B mein answer, matlab vectors, hota hai. Q vector question ke liye hai, vector wo numbers ke liye hai. Q vector kya karta hai ki Q vector mein copy dala, to vectors mein 760 vectors hain, to ye vectors hain, sab into hote hain. into hone ke baad jo result aata hai, wo fast rehta hai.
-# whe i choose coffe then the a ois question and b is q_vector there are 768 something vectors the vectors and coffe(question) are
-# * and + and the next step is step_a and size_a thr step a is (question * queation) and size_b mean (vectors * vectors)
+# ye first a , b hai a question hai question meiin 768 vectos hai aur b ein b 768 hai quetion wali main a per nomed ollama mene jo lik tu hun wo bana deti hain upar mtlb 1 vector mein coffe , sandwith rehegha aur 768 b rehegha. use badd wo dot mein * honghe sum b hoga rehgha
+# next size_a mein 768 vectors ka khud khud ko * karegi ase 768 hoga.aur ase size_b hoga dono ka sum last ko niklega .uske badd sqat lagne se % hoga phir ayegi numbers.
+# last mein return hoga dot mein jitni value / ize_a ka sqat aur size_b ka sqat dono * honghe last mein / hoga aur sab number a jayegi. top 3 hi bas jo hoga wo hi ayegha aur sab katt jayegi 
 def similarity(a , b):
     dot = sum(y * z for y , z in zip(a , b )) 
     size_a = math.sqrt(sum(y * y for y in a ))
     size_b = math.sqrt(sum(z * z for z in b ))
 
     return dot/ (size_a * size_b)
+
+
 
 
 def search(question , top_k=3):
@@ -78,9 +77,8 @@ def answer(question):
 
     you are the assistant of Brew-heaven coffee shop.
     and your name is siri . Answer only using the menu below.
-    if the item is not in the menu , sey we don,t have it . 
+    if the item is not in the menu , sey we don't have it . 
     keep the answer short and friendly.
-
 
 
     Menu: 

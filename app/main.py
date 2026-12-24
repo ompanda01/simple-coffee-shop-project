@@ -33,18 +33,23 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Brew Haven API", lifespan=lifespan)
 
-
 @app.middleware("http")
-async def log_requests(request: Request, call_next):
+async def call_response(request: Request , call_next):
+    start = time.perf_counter()      
     response = await call_next(request)
-
-    # optional
-    start = time.perf_counter()                 
-    ms = (time.perf_counter() - start) * 1000  
+    ms = (time.perf_counter() - start) * 1000          
     logger.info(f"{request.method} {request.url.path} -> {response.status_code}  {ms:.1f}ms")
 
+    return response 
 
-    return response                             
+
+    # # optional
+    # start = time.perf_counter()                 
+    # ms = (time.perf_counter() - start) * 1000          
+    # logger.info(f"{request.method} {request.url.path} -> {response.status_code}  {ms:.1f}ms")
+    
+
+    # return response                       
 
 
 @app.get("/health")
@@ -71,15 +76,19 @@ def list_items(category: Category | None = None, size: Size | None = None, is_ve
     if is_vegan is not None:
         sql += " AND is_vegan = %s"
         params.append(is_vegan)
-    return db.run_query(sql + " ORDER BY id", params).rows
 
+    return db.run_query(sql + " ORDER BY id ASC", params).rows
+
+    # sql += " ORDER BY id"
+    # result = db.run_query(sql, params)
+    # return result.rows
 
 @app.get("/menu/{item_id}", response_model=MenuItem)
 def get_item(item_id: int):
-    rows = db.run_query(f"SELECT {COLUMNS} FROM menu_item WHERE id = %s", (item_id,)).rows
-    if not rows:
+    result = db.run_query(f"SELECT {COLUMNS} FROM menu_item WHERE id = %s", (item_id,))
+    if result.rowcount == 0: 
         raise HTTPException(404, f"Menu item {item_id} not found")
-    return rows[0]
+    return result.rows[0]
 
 
 @app.post("/menu/{item_id}",response_model=MenuItem , status_code=201)
@@ -123,12 +132,3 @@ def delete_item(item_id : int):
 @app.post("/ask")
 def ask(body : AskIn):
     return {"answer": rag.answer(body.question)}
-
-
-
-FRONTEND = Path(__file__).parent / "static" / "index.html"
-
-
-@app.get("/", include_in_schema=False)
-def home():
-    return FileResponse(FRONTEND)
