@@ -9,8 +9,8 @@ Everything about this project's database is here. Commands for running the proje
 | Database      | MySQL 8.4 (Docker container `brewhaven-mysql`) |
 | Host / Port   | `127.0.0.1:3309` (port 3309 on your Mac → port 3306 in the container) |
 | Database name | `coffee2` |
-| User / Password | `coffee2` / `coffee2` |
-| Root password | `rootpass` |
+| User / Password | `coffee2` / see `.env` |
+| Root password | see `.env` |
 | Data storage  | Docker volume `mysql_data` (data survives container restarts) |
 | Python driver | `mysql-connector-python` |
 
@@ -22,13 +22,13 @@ The port is bound to `127.0.0.1` only, so other computers on the network cannot 
 
 ```bash
 # If the mysql client is installed on your Mac
-mysql -h127.0.0.1 -P3309 -ucoffee2 -pcoffee2 coffee2
+mysql -h127.0.0.1 -P3309 -ucoffee2 -p coffee2
 
 # If it isn't, use the client inside the container
-docker exec -it brewhaven-mysql mysql -ucoffee2 -pcoffee2 coffee2
+docker exec -it brewhaven-mysql mysql -ucoffee2 -p coffee2
 
 # As root (for permissions, creating users, etc.)
-docker exec -it brewhaven-mysql mysql -uroot -prootpass
+docker exec -it brewhaven-mysql mysql -uroot -p
 ```
 
 GUI tools (TablePlus, DBeaver, MySQL Workbench) work too: use the host, port, user and password above.
@@ -88,10 +88,10 @@ If you want to keep your data, take a backup first (see below).
 
 ```bash
 # Backup → backup.sql
-docker exec brewhaven-mysql mysqldump --no-tablespaces -ucoffee2 -pcoffee2 coffee2 > backup.sql
+docker exec brewhaven-mysql sh -c 'mysqldump --no-tablespaces -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' > backup.sql
 
 # Restore ← backup.sql
-docker exec -i brewhaven-mysql mysql -ucoffee2 -pcoffee2 coffee2 < backup.sql
+docker exec -i brewhaven-mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < backup.sql
 ```
 
 ## Useful SQL commands

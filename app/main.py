@@ -1,11 +1,10 @@
 """The API: request logging middleware, error handling, and the /menu endpoints."""
 import time
 from contextlib import asynccontextmanager
-from pathlib import Path
+
 
 import mysql.connector
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
 from loguru import logger
 
 from app import db
@@ -91,13 +90,13 @@ def get_item(item_id: int):
     return result.rows[0]
 
 
-@app.post("/menu/{item_id}",response_model=MenuItem , status_code=201)
+@app.post("/menu",response_model=MenuItem , status_code=201)
 def create_item(item: MenuItemIn):
     result = db.run_query(
         "INSERT INTO menu_item (name , category , price , size , is_vegan , caffeine_mg)"
-        "VALUES (%s , %s , %s , %s , %s , %s)"
+        "VALUES (%s , %s , %s , %s , %s , %s)",
 
-        (item.name , item.category , item.price , item.zize , item.is_vegan , item.caffeine_mg)
+        (item.name , item.category , item.price , item.size , item.is_vegan , item.caffeine_mg)
     )
 
     return get_item(result.lastrowid)

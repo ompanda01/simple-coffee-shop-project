@@ -277,7 +277,7 @@ Responses also include `id` and `created`, which the server sets.
 | `DB_HOST`      | `127.0.0.1` | MySQL host |
 | `DB_PORT`      | `3309`      | MySQL port |
 | `DB_USER`      | `coffee2`   | Database user |
-| `DB_PASSWORD`  | `coffee2`   | Database password |
+| `DB_PASSWORD`  | `your_password_here`   | Database password |
 | `DB_NAME`      | `coffee2`   | Database name |
 | `DB_POOL_SIZE` | `6`         | Number of connections in the pool (max 32) |
 | `LOG_JSON`     | `false`     | `true` = one JSON object per log line (for production log tools) |
