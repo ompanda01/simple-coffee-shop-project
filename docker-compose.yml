@@ -15,11 +15,7 @@ services:
       - mysql_data:/var/lib/mysql
       # Any .sql file in this folder runs once, on the very first start (empty volume).
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    healthcheck:
-      # 127.0.0.1, not localhost: checks over TCP, the way the app connects.
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER  -p$$MYSQL_PASSWORD"]
-      interval: 5s
-      retries: 20
+
 
 volumes:
   mysql_data:

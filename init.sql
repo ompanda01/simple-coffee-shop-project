@@ -8,8 +8,21 @@ CREATE TABLE menu_item (
     size         ENUM('small' , 'medium' , 'large' , 'extra_large') NOT NULL,
     is_vegan     BOOLEAN    DEFAULT TRUE               NOT NULL,
     caffeine_mg  INT        DEFAULT 0                 NOT NULL,
+    in_stock     BOOLEAN    DEFAULT TRUE              NOT NULL,
     created      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP  NOT NULL
 );
+
+-- cart
+CREATE TABLE orders (
+    id     INT    AUTO_INCREMENT  PRIMARY KEY , 
+    items  TEXT    NOT NULL,
+    total  DECIMAL(10 , 2) NOT NULL,
+    email  VARCHAR(100) NOT NULL,
+    phone  VARCHAR(10) NOT NULL,
+    created TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+)AUTO_INCREMENT = 101 ; 
+
+
 
 -- Starter menu, so the table isn't empty after every fresh start.
 INSERT INTO menu_item (name, category, price, size, is_vegan, caffeine_mg) VALUES

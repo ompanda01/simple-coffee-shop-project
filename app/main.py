@@ -1,24 +1,24 @@
 """The API: request logging middleware, error handling, and the /menu endpoints."""
+from pathlib import Path
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+# iske bina port number per not found dikhayegha.
+
+
 import time
 from contextlib import asynccontextmanager
-
-
 import mysql.connector
 from fastapi import FastAPI, HTTPException, Request
-from loguru import logger
 
 from app import db
-from app.log import setup_logging
 from app.schemas import Category, MenuItem, MenuItemIn, Size
 
-
 from app import  rag
-from app.schemas import AskIn , Category , MenuItem , MenuItemIn , Size
-
-setup_logging()
+from app.schemas import AskIn , Category , MenuItem , MenuItemIn , Size , OrderIn
 
 
-COLUMNS = "id, name, category, price, size, is_vegan, caffeine_mg, created"
+
+COLUMNS = "id, name, category, price, size, is_vegan, caffeine_mg, created , in_stock"
 
 
 @asynccontextmanager
@@ -32,31 +32,35 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Brew Haven API", lifespan=lifespan)
 
+
+# html connect through backend.
+STATIC = Path(__file__).parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(STATIC / "index.html")
+
+
+
 @app.middleware("http")
 async def call_response(request: Request , call_next):
     start = time.perf_counter()      
     response = await call_next(request)
-    ms = (time.perf_counter() - start) * 1000          
-    logger.info(f"{request.method} {request.url.path} -> {response.status_code}  {ms:.1f}ms")
+    ms = (time.perf_counter() - start) * 1000
 
+    print(request.method , request.url.path,
+    response.status_code , round(ms, 1) , "ms")
     return response 
+        
 
-
-    # # optional
-    # start = time.perf_counter()                 
-    # ms = (time.perf_counter() - start) * 1000          
-    # logger.info(f"{request.method} {request.url.path} -> {response.status_code}  {ms:.1f}ms")
-    
-
-    # return response                       
-
-
+ 
 @app.get("/health")
 def health():
     try:
         db.run_query("SELECT 1 AS ok")
-    except mysql.connector.Error:
-        logger.exception("database health check failed")
+    except mysql.connector.Error as e:
+        print("database error:", e)
         raise HTTPException(503, "Database unreachable")
     return {"status": "ok"}
 
@@ -93,11 +97,13 @@ def get_item(item_id: int):
 @app.post("/menu",response_model=MenuItem , status_code=201)
 def create_item(item: MenuItemIn):
     result = db.run_query(
-        "INSERT INTO menu_item (name , category , price , size , is_vegan , caffeine_mg)"
-        "VALUES (%s , %s , %s , %s , %s , %s)",
+        "INSERT INTO menu_item (name , category , price , size , is_vegan , caffeine_mg , in_stock)"
+        "VALUES (%s , %s , %s , %s , %s , %s , %s)",
 
-        (item.name , item.category , item.price , item.size , item.is_vegan , item.caffeine_mg)
+        (item.name , item.category , item.price , item.size , item.is_vegan , item.caffeine_mg , item.in_stock)
     )
+
+    rag.build_index()
 
     return get_item(result.lastrowid)
 
@@ -108,8 +114,8 @@ def create_item(item: MenuItemIn):
 def update_item(item_id: int, item: MenuItemIn):
     result = db.run_query(
         "UPDATE menu_item SET name = %s, category = %s, price = %s, size = %s, "
-        "is_vegan = %s, caffeine_mg = %s WHERE id = %s",
-        (item.name, item.category, item.price, item.size, item.is_vegan, item.caffeine_mg, item_id),
+        "is_vegan = %s, caffeine_mg = %s , in_stock = %s  WHERE id = %s",
+        (item.name, item.category, item.price, item.size, item.is_vegan, item.caffeine_mg, item.in_stock  , item_id),
     )
     if result.rowcount == 0:
         raise HTTPException(404, f"Menu item {item_id} not found")
@@ -131,3 +137,29 @@ def delete_item(item_id : int):
 @app.post("/ask")
 def ask(body : AskIn):
     return {"answer": rag.answer(body.question)}
+
+
+
+# cart
+@app.post("/orders" , status_code=201)
+def create_order(order: OrderIn):
+    bill = []
+    total = 0 
+
+    for item_id in order.items:
+        quantity = order.items[item_id]
+        items = get_item(item_id)
+
+        total = total + (items["price"] * quantity )
+
+        bill.append(str(quantity) + " x " + items["name"])
+
+        result = db.run_query(
+            "INSERT INTO orders (items , total , email , phone)"
+            "VALUES (%s , %s , %s , %s)",
+
+            (", ".join(bill) , total , order.email , order.phone)
+
+        )
+
+    return {"id":result.lastrowid , "total": total }

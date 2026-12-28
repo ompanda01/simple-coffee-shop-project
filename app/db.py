@@ -23,11 +23,9 @@ def run_query(sql , params=()):
         autocommit= True,
         client_flags=[ClientFlag.FOUND_ROWS],
     )
-    # client_flags isiliye likha jata hai ek error se banch ne ke liye jab already ek item id 
-    # mein 150 ruppee hoga toh ek user jan  buch kar phir se agar 150 lik de 
-    # to yaha per rowcount=1 rehegha error nehi aye. 
-    # agar client_flags ko nikal diya jaye to ye put per same wohi chiiz dobara lik ne se error ata hain.
-
+    # Same price dobara PUT kiya to MySQL bolta "0 rows affected".
+    # Flag lagane se wahi jawab 1 aata hai, kyunki item mila to sahi. Isliye rowcount == 0 wala if nahi chalta aur galat 404 nahi aata.
+    
     cursor = conn.cursor(dictionary=True)
 
     cursor.execute(sql , params)

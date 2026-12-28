@@ -33,22 +33,32 @@ docker exec -it brewhaven-mysql mysql -uroot -p
 
 GUI tools (TablePlus, DBeaver, MySQL Workbench) work too: use the host, port, user and password above.
 
-## Table: `menu_item`
+## Tables
 
-The schema is defined in `init.sql`.
+| Table       | What it holds |
+|-------------|---------------|
+| `menu_item` | Everything on the menu |
+| `orders`    | Orders placed on the website |
+
+Both are defined in `init.sql`.
+
+## Table: `menu_item`
 
 | Column        | Type           | Default             | Rule |
 |---------------|----------------|---------------------|------|
 | `id`          | `INT`          | auto increment      | Primary key |
 | `name`        | `VARCHAR(100)` | —                   | Required |
-| `category`    | `ENUM`         | —                   | `coffee`, `cold_brew`, `chai`, `bakery`, `sandwich` |
+| `category`    | `ENUM`         | —                   | `coffee`, `cold_brew`, `chai`, `bakery`, `sandwich`, `french fries`, `spicy wings`, `crispy mushroom`, `seafood mix`, `milk tea`, `leamon tea`, `jasmine tea`, `tea`, `snacks` |
 | `price`       | `DECIMAL(5,2)` | —                   | Max `999.99` |
 | `size`        | `ENUM`         | —                   | `small`, `medium`, `large`, `extra_large` |
 | `is_vegan`    | `BOOLEAN`      | `TRUE`              | Required |
 | `caffeine_mg` | `INT`          | `0`                 | Required |
+| `in_stock`    | `BOOLEAN`      | `TRUE`              | `FALSE` = sold out |
 | `created`     | `TIMESTAMP`    | `CURRENT_TIMESTAMP` | Set automatically when the row is created |
 
 Every column is `NOT NULL`.
+
+MySQL stores `BOOLEAN` as `TINYINT(1)`, so `is_vegan` and `in_stock` show up as `1` (true) and `0` (false).
 
 **Validation happens in two places.** `app/schemas.py` has the same rules, so bad data is stopped at the
 API (with a 422 error), and if it ever reaches the database, MySQL rejects it as well.
@@ -59,16 +69,47 @@ If you change the ENUM values, change them in **both** places: `init.sql` and `s
 
 ### Starter data
 
-When the database is created for the first time, `init.sql` inserts these 6 items:
+When the database is created for the first time, `init.sql` inserts these 20 items, all in stock:
 
-| Name              | Category  | Price  | Size   | Vegan | Caffeine (mg) |
-|-------------------|-----------|--------|--------|-------|---------------|
-| Espresso          | coffee    | 140.00 | small  | ✅    | 130 |
-| Cappuccino        | coffee    | 190.00 | medium | ❌    | 75  |
-| Jaggery Cold Brew | cold_brew | 210.00 | large  | ✅    | 200 |
-| Masala Chai       | chai      | 80.00  | small  | ❌    | 50  |
-| Butter Croissant  | bakery    | 120.00 | medium | ❌    | 0   |
-| Paneer Sandwich   | sandwich  | 180.00 | medium | ❌    | 0   |
+| Name | Category | Price | Size | Vegan | Caffeine (mg) |
+|------|----------|-------|------|-------|---------------|
+| Americano | coffee | 150.00 | medium | ✅ | 120 |
+| Cafe Latte | coffee | 200.00 | large | ❌ | 80 |
+| Cafe Mocha | coffee | 230.00 | large | ❌ | 95 |
+| Classic Cold Brew | cold_brew | 180.00 | medium | ✅ | 180 |
+| Coconut Cold Brew | cold_brew | 240.00 | extra_large | ✅ | 210 |
+| Ginger Chai | chai | 90.00 | medium | ❌ | 45 |
+| Milk Tea | tea | 90.00 | medium | ❌ | 40 |
+| Lemon Tea | tea | 70.00 | small | ✅ | 30 |
+| Jasmine Tea | tea | 100.00 | small | ✅ | 25 |
+| Boba Milk Tea | tea | 180.00 | large | ❌ | 45 |
+| Chocolate Muffin | bakery | 110.00 | medium | ❌ | 10 |
+| Banana Walnut Bread | bakery | 130.00 | medium | ✅ | 0 |
+| Veg Grilled Sandwich | sandwich | 160.00 | medium | ✅ | 0 |
+| Chicken Club Sandwich | sandwich | 240.00 | large | ❌ | 0 |
+| French Fries | snacks | 120.00 | medium | ✅ | 0 |
+| Peri Peri Fries | snacks | 140.00 | large | ✅ | 0 |
+| Spicy Wings | snacks | 220.00 | medium | ❌ | 0 |
+| Crispy Mushroom | snacks | 180.00 | medium | ✅ | 0 |
+| Seafood Mix | snacks | 320.00 | large | ❌ | 0 |
+| Cheese Nachos | snacks | 190.00 | large | ❌ | 0 |
+
+## Table: `orders`
+
+| Column    | Type            | Default             | Rule |
+|-----------|-----------------|---------------------|------|
+| `id`      | `INT`           | auto increment      | Primary key and order number. Starts at 101 |
+| `items`   | `TEXT`          | —                   | What was ordered, for example `2 x Cafe Latte, 1 x Ginger Chai` |
+| `total`   | `DECIMAL(10,2)` | —                   | Worked out by the server from the `menu_item` prices |
+| `email`   | `VARCHAR(70)`   | —                   | Customer's email |
+| `phone`   | `VARCHAR(10)`   | —                   | Customer's 10 digit mobile number |
+| `created` | `TIMESTAMP`     | `CURRENT_TIMESTAMP` | Set automatically when the order is placed |
+
+Every column is `NOT NULL`. Orders placed before `email` and `phone` were added have empty values there.
+
+- **Why `phone` is text:** nobody does maths with a phone number, and a number type would drop a leading 0.
+- **Why the total is saved:** if a price changes later, old orders keep the amount the customer really had to pay.
+- **Personal data:** this table has customers' emails and phone numbers. Don't commit a backup of it to git.
 
 ## When does `init.sql` run?
 
@@ -79,7 +120,7 @@ If you edit `init.sql` later, the change has no effect until you reset the datab
 
 ```bash
 docker compose down -v   # ⚠️ -v deletes the volume, so ALL data is lost
-docker compose up -d     # init.sql runs again: table + starter data
+docker compose up -d     # init.sql runs again: tables + starter data
 ```
 
 If you want to keep your data, take a backup first (see below).
@@ -101,9 +142,20 @@ SHOW TABLES;
 DESCRIBE menu_item;                         -- columns and types
 SHOW CREATE TABLE menu_item;                -- full CREATE statement
 
+USE coffee2;                                -- choose the database (not needed if you connected with its name)
+
 SELECT * FROM menu_item ORDER BY id;
+SELECT id, name, price, in_stock FROM menu_item;   -- only some columns
 SELECT * FROM menu_item WHERE category = 'coffee' AND is_vegan = TRUE;
 SELECT category, COUNT(*), AVG(price) FROM menu_item GROUP BY category;
+
+-- Sold out, and back again
+UPDATE menu_item SET in_stock = FALSE WHERE id = 2;   -- ⚠️ without WHERE, every item is sold out
+UPDATE menu_item SET in_stock = TRUE  WHERE id = 2;
+
+-- Orders
+SELECT * FROM orders ORDER BY id DESC LIMIT 5;      -- the 5 newest
+SELECT * FROM orders\G                              -- one column per line, easier to read
 
 TRUNCATE TABLE menu_item;                   -- ⚠️ deletes all rows, ids restart from 1
 ```
@@ -112,21 +164,21 @@ TRUNCATE TABLE menu_item;                   -- ⚠️ deletes all rows, ids rest
 
 All database code lives in `app/db.py`.
 
-### Connection pool
+### Connection
 
-When the app starts (the `lifespan` function in `main.py`), `open_pool()` creates a **connection pool**.
-Each query borrows a connection from the pool and returns it when done, so a new connection isn't opened every time.
+`run_query()` opens a connection, runs one query and closes the connection again.
+The host, port, user, password and database name come from `.env`.
 
-- **Size:** `DB_POOL_SIZE` (default 6, max 32).
-- **When the pool is busy:** if every connection is in use, the pool doesn't wait; it raises `PoolError` immediately.
-  That's fine for a demo. If traffic grows, increase the pool size or add a retry.
 - **`autocommit=True`:** every statement is saved immediately, so there's no need to call `commit()`.
+- **`dictionary=True`:** each row comes back as `{"column": value}`, so the code can write `item["price"]`.
 - **`FOUND_ROWS` flag:** when an `UPDATE` saves the same values again, MySQL normally reports "0 rows".
   With this flag it counts *matched* rows instead, so a PUT doesn't wrongly return 404.
 
+There is no connection pool. That's fine for a small project; with a lot of traffic, a pool would be faster.
+
 ### `run_query(sql, params)`
 
-Every query goes through this function. It returns a `QueryResult`:
+Every query goes through this function. It returns a `Result` (a namedtuple):
 
 | Field       | Used for |
 |-------------|----------|
@@ -135,8 +187,14 @@ Every query goes through this function. It returns a `QueryResult`:
 | `lastrowid` | The `id` of the row an `INSERT` created |
 
 MySQL has no `INSERT ... RETURNING`, so after inserting, `POST /menu` reads the new row back using `lastrowid`.
+`POST /orders` returns `lastrowid` as the order number.
 
-Every query and its result are logged (up to the first 6 rows).
+### How an order is saved
+
+1. The website sends item ids and quantities, for example `{"2": 2, "6": 1}`, with the email and phone.
+2. For each id, `create_order()` reads the name and price from `menu_item`.
+3. It adds up the total and builds the text `2 x Cafe Latte, 1 x Ginger Chai`.
+4. It inserts the text, total, email and phone into `orders`.
 
 ## What is `%s` in the SQL?
 
@@ -168,6 +226,18 @@ If a user sent `x' OR '1'='1` as `name`, this query would return every row.
 2. If ENUMs or rules changed, update `app/schemas.py` as well.
 3. If you added a column, update `COLUMNS` and the INSERT/UPDATE queries in `app/main.py`.
 4. Reset the database (`docker compose down -v && docker compose up -d`), or run an `ALTER TABLE` if you need to keep the data.
+
+These are the `ALTER TABLE` commands used so far. Run them only on a database made before the change;
+a new one already gets these columns from `init.sql`.
+
+```sql
+ALTER TABLE orders
+ADD COLUMN email VARCHAR(70) NOT NULL,
+ADD COLUMN phone VARCHAR(10) NOT NULL;
+
+ALTER TABLE menu_item
+ADD COLUMN in_stock BOOLEAN DEFAULT TRUE NOT NULL;
+```
 
 ## Things to note
 

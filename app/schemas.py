@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field , PositiveInt
 
 
 Category = Literal['coffee' , 'cold_brew' , 'chai' , 'bakery' , 'sandwich' , 'french fries' ,
@@ -24,6 +24,7 @@ class MenuItemIn(BaseModel):
     size: Size
     is_vegan: bool = True  
     caffeine_mg: int = Field(default=0, ge=0)
+    in_stock : bool = True
 
 
 class MenuItem(MenuItemIn):
@@ -37,5 +38,12 @@ class AskIn(BaseModel):
     """Customer ka sawaal."""
     question: str = Field(min_length=1 , max_length=300)
 
+
+# cart
+class OrderIn(BaseModel):
+    items : dict[int , PositiveInt] = Field(min_length=1)
+
+    email : str = Field(min_length=5 , max_length=70)
+    phone : str = Field(min_length=10 , max_length=10)
 
 

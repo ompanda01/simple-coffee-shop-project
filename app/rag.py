@@ -16,7 +16,8 @@ def load_documents():
 
     for r in rows : 
         vegan = "vegan" if r["is_vegan"] else "not_vegan"
-        docs.append(f"{r['name']}: {r['category']} , ₹{r['price']} , {r['size']} , {vegan} , {r['caffeine_mg']} mg caffeine")
+        stock = "available" if r["in_stock"] else "sold out"
+        docs.append(f"{r['name']}: {r['category']} , ₹{r['price']} , {r['size']} , {vegan} ,{stock}, {r['caffeine_mg']} mg caffeine")
 
 
     return docs 
