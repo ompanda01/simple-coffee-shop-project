@@ -7,7 +7,7 @@ fill a cart and place an order, and the API behind it.
 - **Website:** menu, cart, order form and chat, served by the same FastAPI app.
 - **Orders:** saved in MySQL with the customer's email and phone. The server works out the total.
 - **Sold out:** an item with `in_stock = false` shows "Sold out" instead of the Add button.
-- **Ask Siri:** a chat that answers questions from the menu (RAG with Ollama, running locally).
+- **Ask Kavi:** a chat that answers questions from the menu (RAG with Ollama, running locally).
 
 > 🗄️ Everything about the database (schema, connecting, backups, resetting, what `%s` means) is in **[DATABASE.md](DATABASE.md)**.
 
@@ -30,7 +30,7 @@ fill a cart and place an order, and the API behind it.
 │   ├── main.py       # FastAPI app: website, /health, /menu, /ask and /orders
 │   ├── db.py         # run_query(): connects to MySQL and runs one query
 │   ├── schemas.py    # Pydantic models (input validation, response shape)
-│   ├── rag.py        # "Ask Siri": finds matching menu items and asks the model
+│   ├── rag.py        # "Ask Kavi": finds matching menu items and asks the model
 │   ├── settings.py   # Typed settings from .env (not used by the app right now)
 │   └── static/       # The website
 │       ├── index.html
@@ -143,7 +143,7 @@ When you add a new package, add it with its version to `requirements.txt` too.
 |---------------------|----------------|
 | The menu            | `GET /menu`    |
 | Place order button  | `POST /orders` |
-| Ask Siri            | `POST /ask`    |
+| Ask Kavi            | `POST /ask`    |
 
 - **Cart:** kept in the browser (`localStorage`), so it survives a refresh. `−` and `+` change the quantity and
   the bin removes the item. Nothing reaches the database until Place order is pressed.
@@ -285,7 +285,7 @@ curl -X POST http://127.0.0.1:8000/orders \
 Returns **201** with the order number and the total, for example `{"id":121,"total":490.0}`.
 The client never sends a price. The server reads each price from the database and works out the total itself.
 
-### Ask Siri
+### Ask Kavi
 
 ```bash
 curl -X POST http://127.0.0.1:8000/ask \
@@ -395,7 +395,7 @@ If a request crashes (500), the terminal shows the full error. The last lines na
 | `Address already in use` | The app is probably already running in another terminal. Use that one, or stop it with `Ctrl + C`. |
 | The app stops at startup with an Ollama error | Start Ollama, and check that both models are downloaded (`ollama list`). |
 | `Order not sent, try again` on the website | Look at the uvicorn terminal. The last lines of the error say what went wrong. |
-| Siri doesn't know a new item | The chat index is built at startup. Restart the app. |
+| Kavi doesn't know a new item | The chat index is built at startup. Restart the app. |
 | Port 3309 is taken | Another MySQL is running. Stop it, or change the port in `docker-compose.yml` and `.env`. |
 | Changed `init.sql` but the database didn't change | `init.sql` only runs the first time. See "Resetting the database" in [DATABASE.md](DATABASE.md). |
 | 422 error | The request body is invalid. The error's `detail` names the field. See the fields table above. |
@@ -405,6 +405,6 @@ If a request crashes (500), the terminal shows the full error. The last lines na
 - `POST /orders` saves one row per item in the cart instead of one row per order: the `INSERT` has to move out of the `for` loop.
 - `POST /orders` doesn't check `in_stock` yet. Only the website stops sold out items.
 - There is no login. Anyone who can open `/docs` can add, change or delete menu items.
-- Siri doesn't know which items are sold out.
+- Kavi doesn't know which items are sold out.
 - `requirements.txt` is missing `ollama`, and still lists `loguru`, which is no longer used.
 - `requirements.txt` includes `pytest`, but no tests have been written yet.

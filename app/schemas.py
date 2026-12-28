@@ -45,5 +45,6 @@ class OrderIn(BaseModel):
 
     email : str = Field(min_length=5 , max_length=70)
     phone : str = Field(min_length=10 , max_length=10)
-
+    note : str = Field (default="" , max_length=200)
+    
 

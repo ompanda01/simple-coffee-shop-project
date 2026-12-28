@@ -225,6 +225,8 @@ function showTray() {
   $("cartLink").textContent = count ? `Cart (${count})` : "Cart";
   $("place").disabled = !count;
   $("who").hidden = !count;
+  $("slip").hidden = !count;
+  showAsks(lines);
   $("total").textContent = rupees(total);
   $("lines").innerHTML = lines.map((m) => `<div class="line"><div class="what"><b>${esc(m.name)}</b><span>${rupees(tray[m.id] * m.price)}</span></div>
     <span class="qty">${quantity(m)}</span>
@@ -260,12 +262,41 @@ $("lines").addEventListener("click", (e) => {
   ($("lines").querySelector("[data-drop]") || $("close")).focus({ preventScroll: true });
 });
 
+/* ---------- the note ---------- */
+// Quick requests that fit what is in the cart. Tap to write one on the slip, tap again to take it off.
+const HOT = ["Less sugar", "Extra hot"], ASKS = {
+  coffee: ["Less sugar", "Extra hot", "Extra strong"],
+  cold_brew: ["Less ice", "Less sugar"],
+  chai: HOT, tea: HOT, "milk tea": HOT, "leamon tea": HOT, "jasmine tea": HOT,
+  bakery: ["Warm it up"],
+};
+const parts = () => $("note").value.split(",").map((t) => t.trim()).filter(Boolean);
+const written = (ask) => parts().some((t) => t.toLowerCase() === ask.toLowerCase());
+function showAsks(lines) {
+  const asks = [...new Set(lines.flatMap((m) => ASKS[m.category] || ["Less spicy"]))].slice(0, 5);
+  $("asks").innerHTML = asks.map((t) => `<button type="button" aria-pressed="${written(t)}">${t}</button>`).join("");
+}
+function markAsks() {
+  for (const b of $("asks").children) b.setAttribute("aria-pressed", written(b.textContent));
+  $("note").style.height = "auto";                                // grow with the text
+  $("note").style.height = $("note").scrollHeight + "px";
+}
+$("note").addEventListener("input", markAsks);
+$("asks").addEventListener("click", (e) => {
+  if (!e.target.matches("button")) return;
+  const ask = e.target.textContent;
+  const next = (written(ask) ? parts().filter((t) => t.toLowerCase() !== ask.toLowerCase()) : [...parts(), ask]).join(", ");
+  if (next.length <= 200) $("note").value = next;
+  markAsks();
+});
+
 /* ---------- placing the order ---------- */
-// Sends item ids, quantities, email and phone. The server works out the total and the order number.
+// Sends item ids, quantities, email, phone and the note. The server works out the total and the order number.
 async function placeOrder() {
   const button = $("place");
   const lines = menu.filter((m) => tray[m.id]);
   const items = {};                       // for example { 2: 2, 6: 1 }
+  const note = $("note").value.trim();
   for (const m of lines) items[m.id] = tray[m.id];
 
   button.disabled = true;
@@ -275,7 +306,7 @@ async function placeOrder() {
     const res = await fetch("/orders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items, email: $("email").value.trim(), phone: $("phone").value }),
+      body: JSON.stringify({ items, email: $("email").value.trim(), phone: $("phone").value, note }),
     });
     if (!res.ok) throw new Error(res.status);
     order = await res.json();
@@ -295,11 +326,13 @@ async function placeOrder() {
   $("number").textContent = order.id;
   $("receipt").innerHTML = lines.map((m) =>
     `<p class="total small"><span>${items[m.id]} × ${esc(m.name)}</span><b>${rupees(items[m.id] * m.price)}</b></p>`).join("")
-    + `<p class="total"><span>Pay at the counter</span><b>${rupees(Number(order.total))}</b></p>`;
+    + `<p class="total"><span>Pay at the counter</span><b>${rupees(Number(order.total))}</b></p>`
+    + (note ? `<p class="slip told">${esc(note)}</p>` : "");
   $("review").hidden = true;
   $("done").hidden = false;
   tray = {};
   $("who").reset();
+  markAsks();
   showTray();
   $("finish").focus();
 }
@@ -312,8 +345,22 @@ $("who").addEventListener("submit", (e) => { e.preventDefault(); placeOrder(); }
 $("close").addEventListener("click", () => $("bill").close());
 $("finish").addEventListener("click", () => $("bill").close());
 
-/* ---------- ask Siri ---------- */
+/* ---------- ask Kavi ---------- */
 $("ideas").innerHTML = ["What is the strongest coffee?", "Any vegan snacks?", "Something under ₹100?"].map((t) => `<button type="button">${t}</button>`).join("");
+function openChat() {
+  $("ask").hidden = false;
+  $("call").hidden = true;
+  if (matchMedia("(pointer: fine)").matches) $("q").focus();      // on a phone this would throw up the keyboard
+}
+function closeChat() {
+  $("ask").hidden = true;
+  $("call").hidden = false;
+  $("call").focus();
+}
+for (const b of document.querySelectorAll("[data-siri]")) b.addEventListener("click", openChat);
+$("hush").addEventListener("click", closeChat);
+$("ask").addEventListener("keydown", (e) => e.key === "Escape" && closeChat());
+
 function say(who, text) {
   const p = document.createElement("p");
   p.className = who;
@@ -322,19 +369,36 @@ function say(who, text) {
   $("log").scrollTop = $("log").scrollHeight;
   return p;
 }
+// Menu items named in Kavi's answer. Longest names first, so "Boba Milk Tea" isn't also read as "Milk Tea".
+function namedItems(text) {
+  let rest = text.toLowerCase();
+  const found = [];
+  for (const m of [...menu].sort((a, b) => b.name.length - a.name.length)) {
+    const name = m.name.toLowerCase();
+    if (!rest.includes(name)) continue;
+    rest = rest.replaceAll(name, " ");
+    found.push(m);
+  }
+  return found.slice(0, 3);
+}
 async function ask(question) {
   const button = $("form").querySelector("button");
   if (!question || button.disabled) return;
   button.disabled = true;
+  $("ideas").hidden = true;
   say("me", question);
-  const reply = say("siri", "Looking at the menu…");
+  const reply = say("siri wait", "Looking at the menu");
   try {
     const res = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
     if (!res.ok) throw new Error(res.status);
     reply.textContent = (await res.json()).answer.trim();
+    const items = namedItems(reply.textContent);
+    if (items.length) reply.insertAdjacentHTML("afterend", `<div class="offers">${items.map((m) => `<div class="offer">
+      <div><b>${esc(m.name)}</b><span>${rupees(+m.price)}</span></div><div class="qty" data-item="${m.id}">${quantity(m)}</div></div>`).join("")}</div>`);
   } catch {
     reply.textContent = "I couldn't answer that just now. Please try again in a moment.";
   }
+  reply.classList.remove("wait");
   $("log").scrollTop = $("log").scrollHeight;
   button.disabled = false;
 }

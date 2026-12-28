@@ -8,14 +8,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=12">
+<link rel="stylesheet" href="/static/style.css?v=21">
 </head>
 <body>
 
 <header class="film" id="top">
   <video id="film" src="/static/coffee.mp4" poster="/static/coffee.jpg" autoplay muted loop playsinline aria-hidden="true" tabindex="-1"></video>
   <nav>
-    <span><a href="#menu">Menu</a><a href="#ask">Ask Siri</a><button id="cartLink">Cart</button></span>
+    <span><a href="#menu">Menu</a><button data-siri>Ask Kavi</button><button id="cartLink">Cart</button></span>
   </nav>
   <div class="intro">
     <h1>Brew Haven</h1>
@@ -45,29 +45,40 @@
     <div id="shelf"><p class="note">Loading the menu…</p></div>
   </section>
 
-  <section id="ask">
-    <div>
-      <h2>Can't decide? Ask Siri</h2>
-      <p>Siri knows this menu and nothing else. An answer can take a few seconds.</p>
-      <div class="chips" id="ideas"></div>
-    </div>
-    <div class="talk">
-      <div id="log" role="log"><p class="siri">Hi, I'm Siri. What are you in the mood for?</p></div>
-      <form id="form">
-        <label class="sr" for="q">Your question</label>
-        <input id="q" maxlength="300" required autocomplete="off" placeholder="Something cold without milk?">
-        <button>Ask</button>
-      </form>
-    </div>
-  </section>
 </main>
 
 <button class="tray" id="tray" hidden></button>
+<button class="call" id="call" data-siri aria-controls="ask">
+  <span class="face"><svg viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(35 24 24)"><ellipse cx="24" cy="24" rx="13" ry="18.500" fill="currentColor"/><path d="M26 4C15 17 33 31 22 44" fill="none" stroke="var(--glow)" stroke-width="3"/></g></svg></span>
+  <span><b>Ask Kavi</b><small>Help with the menu</small></span>
+</button>
+
+<section class="chat" id="ask" aria-label="Chat with Kavi" hidden>
+  <header>
+    <span class="face"><svg viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(35 24 24)"><ellipse cx="24" cy="24" rx="13" ry="18.500" fill="currentColor"/><path d="M26 4C15 17 33 31 22 44" fill="none" stroke="var(--glow)" stroke-width="3"/></g></svg></span>
+    <div><b>Kavi</b><span>Brew Haven's menu assistant</span></div>
+    <button id="hush" aria-label="Close chat">×</button>
+  </header>
+  <div id="log" role="log" tabindex="0" aria-label="Messages">
+    <p class="siri">Hi, I'm Kavi. Ask me about prices, caffeine, vegan items or what to order.</p>
+    <div class="ideas" id="ideas"></div>
+  </div>
+  <form id="form">
+    <label class="sr" for="q">Your question</label>
+    <input id="q" maxlength="300" required autocomplete="off" placeholder="Something cold without milk?">
+    <button aria-label="Send"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </form>
+</section>
 
 <dialog id="bill" aria-label="Cart">
   <div id="review">
     <h2>Cart</h2>
     <div id="lines"></div>
+    <div class="slip" id="slip">
+      <label for="note">Any special request? <span>optional</span></label>
+      <textarea id="note" form="who" rows="2" maxlength="200" placeholder="Less sugar, no ice…"></textarea>
+      <div class="asks" id="asks" role="group" aria-label="Common requests"></div>
+    </div>
     <form id="who">
       <label for="email">Email</label>
       <input id="email" type="email" required maxlength="70" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="An email like name@gmail.com" autocomplete="email" placeholder="name@gmail.com">
@@ -86,6 +97,6 @@
   </div>
 </dialog>
 
-<script src="/static/app.js?v=12"></script>
+<script src="/static/app.js?v=21"></script>
 </body>
 </html>

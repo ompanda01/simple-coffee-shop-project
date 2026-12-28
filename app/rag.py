@@ -10,7 +10,7 @@ vectors = []
 
 def load_documents():
     rows = db.run_query(
-    "SELECT name , category , price , size , is_vegan , caffeine_mg from menu_item ").rows
+    "SELECT name , category , price , size , is_vegan , caffeine_mg , in_stock from menu_item ").rows
 
     docs = []
 
@@ -77,7 +77,7 @@ def answer(question):
     prompt= f"""
 
     you are the assistant of Brew-heaven coffee shop.
-    and your name is siri . Answer only using the menu below.
+    and your name is kavi . Answer only using the menu below.
     if the item is not in the menu , sey we don't have it . 
     keep the answer short and friendly.
 

@@ -119,6 +119,11 @@ def update_item(item_id: int, item: MenuItemIn):
     )
     if result.rowcount == 0:
         raise HTTPException(404, f"Menu item {item_id} not found")
+
+# ye isiliye put aur post mein lagaya gaya kyu ki agar mene in stock ko flase ki true jo b kuch kiya ai ko samajnnehi ayegha 
+    rag.build_index()
+
+
     return get_item(item_id)
 
 
@@ -139,7 +144,6 @@ def ask(body : AskIn):
     return {"answer": rag.answer(body.question)}
 
 
-
 # cart
 @app.post("/orders" , status_code=201)
 def create_order(order: OrderIn):
@@ -155,10 +159,10 @@ def create_order(order: OrderIn):
         bill.append(str(quantity) + " x " + items["name"])
 
         result = db.run_query(
-            "INSERT INTO orders (items , total , email , phone)"
-            "VALUES (%s , %s , %s , %s)",
+            "INSERT INTO orders (items , total , email , phone , note)"
+            "VALUES (%s , %s , %s , %s , %s)",
 
-            (", ".join(bill) , total , order.email , order.phone)
+            (", ".join(bill) , total , order.email , order.phone , order.note)
 
         )
 
