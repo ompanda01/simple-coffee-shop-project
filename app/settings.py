@@ -9,12 +9,15 @@ class Settings(BaseSettings):
     db_port: int = 3309
     db_user: str 
 
+
     db_password: str 
     db_name: str 
     db_pool_size: int = 6
+    admin_password: str
 
     log_json: bool = False
     log_level: str = "INFO"
 
 settings = Settings()
 
+# added admin password 

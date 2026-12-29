@@ -12,8 +12,16 @@ let category = "all";
 let tray = {};          // { itemId: quantity }
 try { tray = JSON.parse(localStorage.getItem("tray")) || {}; } catch { /* start empty */ }
 
-/* ---------- video: hold still for people who turned motion off ---------- */
-if (matchMedia("(prefers-reduced-motion: reduce)").matches) { $("film").removeAttribute("autoplay"); $("film").pause(); }
+/* ---------- video: the photo stays until it plays; still for people who turned motion off ---------- */
+const film = $("film");
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) { film.removeAttribute("autoplay"); film.pause(); }
+else {
+  const show = () => film.classList.add("on");
+  film.addEventListener("playing", show);
+  if (!film.paused && film.readyState > 2) show();
+  // Low Power Mode blocks autoplay, so try again on the first click
+  document.addEventListener("click", () => { if (film.paused) film.play().catch(() => {}); }, { once: true });
+}
 
 /* ---------- the scene: a sun over a surface of coffee, drawn on the GPU ---------- */
 const SHADER = `

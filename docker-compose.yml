@@ -16,6 +16,5 @@ services:
       # Any .sql file in this folder runs once, on the very first start (empty volume).
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
 
-
 volumes:
   mysql_data:

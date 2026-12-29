@@ -36,8 +36,8 @@ fill a cart and place an order, and the API behind it.
 │       ├── index.html
 │       ├── style.css
 │       ├── app.js
-│       ├── coffee.mp4
-│       └── coffee.jpg
+│       ├── latte.mp4
+│       └── latte.jpg
 ├── init.sql          # Tables + starter menu
 ├── docker-compose.yml
 ├── requirements.txt
