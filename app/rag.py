@@ -31,10 +31,15 @@ def build_index():
 
     documents = load_documents()
 
-    vectors = ollama.embed(
-        model="nomic-embed-text",
-        input = documents
-    )["embeddings"]
+    try:
+        vectors = ollama.embed(
+            model="nomic-embed-text",
+            input= documents
+        )["embeddings"]
+    except ConnectionError : 
+        print("ollama not found , kavi is now offline")
+        vectors = []
+        
 
 
 # ye first a , b hai a question hai question meiin 768 vectos hai aur b ein b 768 hai quetion wali main a per nomed ollama mene jo lik tu hun wo bana deti hain upar mtlb 1 vector mein coffe , sandwith rehegha aur 768 b rehegha. use badd wo dot mein * honghe sum b hoga rehgha

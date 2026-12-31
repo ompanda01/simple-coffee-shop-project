@@ -3,6 +3,7 @@ uvicorn==0.56.0
 mysql-connector-python==26.10.0
 pydantic-settings==2.16.4
 loguru==0.8.0
+ollama==0.6.5
 
 # tests
 pytest==9.2.0
