@@ -1,6 +1,9 @@
 from app import db 
-import ollama 
+from google import genai
 import math 
+
+client = genai.Client()
+
 
 documents = []
 vectors = []
@@ -19,27 +22,25 @@ def load_documents():
         stock = "available" if r["in_stock"] else "sold out"
         docs.append(f"{r['name']}: {r['category']} , ₹{r['price']} , {r['size']} , {vegan} ,{stock}, {r['caffeine_mg']} mg caffeine")
 
-
     return docs 
 
 
-
-# build_index contain real doc to vectors numbers .the build_index send the doucoments-
-#      to the nomic-embed-text and the ollama is converting doucoments to vectors. and store vector in vectore []. 
 def build_index():
     global documents , vectors 
 
     documents = load_documents()
+    vectors = []
 
     try:
-        vectors = ollama.embed(
-            model="nomic-embed-text",
-            input= documents
-        )["embeddings"]
-    except ConnectionError : 
-        print("ollama not found , kavi is now offline")
-        vectors = []
-        
+        result= client.models.embed_content(
+            model="gemini-embedding-001",
+            contents=documents
+        )
+        for item in result.embeddings:
+            vectors.append(item.values)
+    except Exception as f :
+        print("gemimni not working , kavi is now offline", f)
+
 
 
 # ye first a , b hai a question hai question meiin 768 vectos hai aur b ein b 768 hai quetion wali main a per nomed ollama mene jo lik tu hun wo bana deti hain upar mtlb 1 vector mein coffe , sandwith rehegha aur 768 b rehegha. use badd wo dot mein * honghe sum b hoga rehgha
@@ -54,12 +55,13 @@ def similarity(a , b):
 
 
 
-
 def search(question , top_k=3):
 
-    q_vector = ollama.embed(
-        model="nomic-embed-text",
-        input=[question])["embeddings"][0]
+    result = client.models.embed_content(
+        model="gemini-embedding-001",
+        contents=question
+    )
+    q_vector= result.embeddings[0].values
 
     scored = []
     
@@ -93,12 +95,12 @@ def answer(question):
 
 
 
-    response = ollama.chat(
-        model="llama3.2",
-        messages=[{"role" : "user" , "content" : prompt}]
-
+    response = client.interactions.create(
+        model="gemini-helium",
+        input=prompt,
+        store=False,
+        generation_config={"thinking_level": "minimal"}
     )
 
-    return  response["message"]["content"]
-
-    
+    return  response.output_text
+   
