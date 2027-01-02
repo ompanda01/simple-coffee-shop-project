@@ -180,6 +180,7 @@ const follow = (e) => {
 arc.addEventListener("pointerdown", (e) => { dragging = true; arc.setPointerCapture(e.pointerId); follow(e); });
 arc.addEventListener("pointermove", (e) => dragging && follow(e));
 for (const end of ["pointerup", "pointercancel"]) arc.addEventListener(end, () => (dragging = false));
+document.addEventListener("selectstart", (e) => dragging && e.preventDefault());      // dragging the sun must not select text
 $("sun").addEventListener("keydown", (e) => {
   const step = { ArrowRight: 0.05, ArrowUp: 0.05, ArrowLeft: -0.05, ArrowDown: -0.05, Home: -1, End: 1 }[e.key];
   if (step) { e.preventDefault(); arc.classList.add("moved"); moveSun(level + step); }
