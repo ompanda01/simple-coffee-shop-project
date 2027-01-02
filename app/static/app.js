@@ -16,11 +16,16 @@ try { tray = JSON.parse(localStorage.getItem("tray")) || {}; } catch { /* start 
 const film = $("film");
 if (matchMedia("(prefers-reduced-motion: reduce)").matches) { film.removeAttribute("autoplay"); film.pause(); }
 else {
-  const show = () => film.classList.add("on");
-  film.addEventListener("playing", show);
-  if (!film.paused && film.readyState > 2) show();
-  // Low Power Mode blocks autoplay, so try again on the first click
-  document.addEventListener("click", () => { if (film.paused) film.play().catch(() => {}); }, { once: true });
+  film.addEventListener("playing", () => film.classList.add("on"));
+  if (!film.paused && film.readyState > 2) film.classList.add("on");
+  film.muted = true;          // browsers only start a video by themselves when it is silent
+  const roll = () => { if (film.paused && !document.hidden) film.play().catch(() => {}); };
+  roll();
+  film.addEventListener("canplay", roll);
+  addEventListener("pageshow", roll);                       // came back with the back button
+  document.addEventListener("visibilitychange", roll);      // came back from another tab
+  // Some browsers (Low Power Mode, auto-play turned off) wait for a touch, so the first one anywhere starts it
+  for (const touch of ["pointerdown", "pointerup", "click", "keydown"]) document.addEventListener(touch, roll);
 }
 
 /* ---------- the scene: a sun over a surface of coffee, drawn on the GPU ---------- */
